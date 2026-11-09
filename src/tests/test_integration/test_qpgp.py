@@ -27,6 +27,19 @@ def branin(x: np.ndarray) -> float:
     return value.item()
 
 
+# constrained problem of test_sego: Rosenbrock inside the unit disk
+def rosenbrock(x: np.ndarray) -> float:
+    x = np.atleast_2d(x)
+    value = (1 - x[:, 0]) ** 2 + 100 * (x[:, 1] - x[:, 0] ** 2) ** 2
+    return value.item()
+
+
+def disk(x: np.ndarray) -> float:
+    x = np.atleast_2d(x)
+    value = x[:, 0] ** 2 + x[:, 1] ** 2 - 1
+    return value.item()
+
+
 class TestqPGP(unittest.TestCase):
     def setUp(self):
         self.bounds = np.array([[-5.0, 10.0], [0.0, 15.0]])
@@ -132,7 +145,6 @@ class TestqPGP(unittest.TestCase):
 
         invalid = [
             (build(num_obj=2), acq_inits, ValueError),
-            (build(constrained=True), acq_inits, ValueError),
             (build(num_fidelity=2), acq_inits, ValueError),
             (build(design_space=mixed), acq_inits, ValueError),
             (build(), dict(**acq_inits, batch_size=0), ValueError),
@@ -145,6 +157,77 @@ class TestqPGP(unittest.TestCase):
 
         # valid configuration
         qPGP(build(), **acq_inits)
+
+    def run_constrained(self, upper, max_iter=2):
+        problem = Problem(
+            obj_configs=[
+                ObjectiveConfig(objective=[rosenbrock], surrogate=SmtAutoModel)
+            ],
+            design_space=np.array([[-1.5, 1.5], [-1.5, 1.5]]),
+            cstr_configs=[
+                ConstraintConfig(constraint=[disk], upper=upper, surrogate=SmtAutoModel)
+            ],
+        )
+
+        driver = Driver(
+            problem=problem,
+            config=DriverConfig(max_iter=max_iter, nt_init=10, seed=42),
+            strategy=qPGP,
+            strategy_kwargs=dict(
+                acq_init_1=init_mean,
+                acq_init_2=negate(init_ivr),
+                batch_size=3,
+                pop_size=50,
+                n_gen=30,
+            ),
+        )
+        state = driver.optimize()
+
+        # retrain the models on all the data, as the driver does before an iteration
+        state.scale_dataset(driver.config.scaling)
+        state.build_models()
+
+        return driver.strategy, state
+
+    def test_qpgp_constrained(self):
+        strategy, state = self.run_constrained(upper=0.0)
+
+        batch = strategy.get_infill(state)[0]
+
+        # the batch is predicted feasible by the constraint model
+        self.assertEqual(batch.shape, (3, 2))
+        g = state.cstr_models[0].predict_values(batch).ravel()
+        self.assertTrue(np.all(g <= state.cstr_upper[0] + 1e-8))
+        self.assertTrue(state.iter_log["acquisition"]["feasible"])
+
+    def test_qpgp_no_feasible_candidate(self):
+        # disk(x) >= -1 everywhere: no feasible point
+        strategy, state = self.run_constrained(upper=-2.0, max_iter=1)
+
+        batch = strategy.get_infill(state)[0]
+
+        # single least infeasible candidate
+        self.assertEqual(batch.shape, (1, 2))
+        self.assertFalse(state.iter_log["acquisition"]["feasible"])
+
+    def test_qpgp_equality_constraint(self):
+        problem = Problem(
+            obj_configs=[
+                ObjectiveConfig(objective=[rosenbrock], surrogate=SmtAutoModel)
+            ],
+            design_space=np.array([[-1.5, 1.5], [-1.5, 1.5]]),
+            cstr_configs=[
+                ConstraintConfig(constraint=[disk], equal=0.0, surrogate=SmtAutoModel)
+            ],
+        )
+
+        with self.assertRaisesRegex(ValueError, "equality"):
+            Driver(
+                problem=problem,
+                config=DriverConfig(max_iter=1, nt_init=6, seed=42),
+                strategy=qPGP,
+                strategy_kwargs=dict(acq_init_1=init_mean, acq_init_2=negate(init_ivr)),
+            )
 
     def test_select_batch(self):
         rng = np.random.default_rng(0)

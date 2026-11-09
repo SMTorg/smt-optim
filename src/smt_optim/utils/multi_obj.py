@@ -315,6 +315,23 @@ class PymooStateWrapper(PymooProblem):
         for o_idx in range(self.n_obj):
             out["F"][:, o_idx] = self.f_callables[o_idx](x_scaled).ravel()
 
+        self._evaluate_constraints(x_scaled, out)
+
+    def _evaluate_constraints(self, x_scaled: np.ndarray, out: dict) -> None:
+        """
+        Evaluate the constraints predicted by the surrogate models.
+
+        Parameters
+        ----------
+        x_scaled : np.ndarray
+            Points of shape (num_points, num_dim) in the scaled design space.
+        out : dict
+            Pymoo output dictionary, filled with the equality constraints "H" and the
+            inequality constraints "G" (feasible when G <= 0).
+        """
+
+        num_pt = x_scaled.shape[0]
+
         # sample equality constraints
         if self.n_eq_constr > 0:
             out["H"] = np.empty((num_pt, self.n_eq_constr))
