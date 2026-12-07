@@ -158,7 +158,7 @@ class TestqPGP(unittest.TestCase):
         # valid configuration
         qPGP(build(), **acq_inits)
 
-    def run_constrained(self, upper, max_iter=2):
+    def run_constrained(self, upper, max_iter=2, **kwargs):
         problem = Problem(
             obj_configs=[
                 ObjectiveConfig(objective=[rosenbrock], surrogate=SmtAutoModel)
@@ -179,6 +179,7 @@ class TestqPGP(unittest.TestCase):
                 batch_size=3,
                 pop_size=50,
                 n_gen=30,
+                **kwargs,
             ),
         )
         state = driver.optimize()
@@ -198,6 +199,18 @@ class TestqPGP(unittest.TestCase):
         self.assertEqual(batch.shape, (3, 2))
         g = state.cstr_models[0].predict_values(batch).ravel()
         self.assertTrue(np.all(g <= state.cstr_upper[0] + 1e-8))
+        self.assertTrue(state.iter_log["acquisition"]["feasible"])
+
+    def test_qpgp_relaxed_constraints(self):
+        strategy, state = self.run_constrained(upper=0.0, relax_constraints=2.0)
+
+        batch = strategy.get_infill(state)[0]
+
+        # the batch satisfies the constraint relaxed by 2 sigma
+        model = state.cstr_models[0]
+        g = model.predict_values(batch).ravel()
+        s = np.sqrt(np.maximum(0.0, model.predict_variances(batch).ravel()))
+        self.assertTrue(np.all(g - 2.0 * s <= state.cstr_upper[0] + 1e-8))
         self.assertTrue(state.iter_log["acquisition"]["feasible"])
 
     def test_qpgp_no_feasible_candidate(self):
