@@ -196,7 +196,9 @@ def spacing(pf: np.ndarray) -> float:
 
 
 class PymooStateWrapper(PymooProblem):
-    def __init__(self, state, scaled: bool = False, train: bool = True):
+    def __init__(
+        self, state, scaled: bool = False, train: bool = True, relax: float = 0.0
+    ):
         """
         Create a Pymoo problem instance for use with Pymoo algorithms, such as NSGA-II for multi-objective optimization.
 
@@ -210,6 +212,10 @@ class PymooStateWrapper(PymooProblem):
             (before training the surrogate models, if applicable).
         train : bool
             Train the surrogate models.
+        relax : float
+            Margin multiplier relaxing the inequality constraints by ``relax * sigma``, where
+            sigma is the standard deviation predicted by the constraint model, as
+            `relax_constraints` in MFSEGO. Default is 0.0 (no relaxation).
 
         Notes
         -----
@@ -221,6 +227,7 @@ class PymooStateWrapper(PymooProblem):
         self.state = state
         self.scaled = scaled
         self.train = train
+        self.relax = relax
 
         if not self.state.problem.design_space.is_all_cont:
             raise ValueError(
@@ -250,6 +257,7 @@ class PymooStateWrapper(PymooProblem):
 
         self.f_callables = []
         self.g_callables = []
+        self.g_models = []
         self.num_g = 0
         self.h_callables = []
         self.num_h = 0
@@ -278,6 +286,8 @@ class PymooStateWrapper(PymooProblem):
                         x
                     ).ravel()
                 )
+
+                self.g_models.append(self.state.cstr_models[c_id])
 
                 ineq_bounds.append(np.full(2, np.nan))
 
@@ -347,11 +357,21 @@ class PymooStateWrapper(PymooProblem):
                 for g_idx, g_call in enumerate(self.g_callables):
                     g_vals = self.g_callables[g_idx](x_scaled).ravel()
 
+                    # relaxed constraints: mean +/- relax * sigma, as in MFSEGO
+                    margin = 0.0
+                    if self.relax > 0:
+                        s2 = self.g_models[g_idx].predict_variances(x_scaled).ravel()
+                        margin = self.relax * np.sqrt(np.maximum(0.0, s2))
+
                     if not np.isnan(self.ineq_bounds[g_idx, 0]):
-                        g_lower[:, g_idx] = self.ineq_bounds[g_idx, 0] - g_vals
+                        g_lower[:, g_idx] = self.ineq_bounds[g_idx, 0] - (
+                            g_vals + margin
+                        )
 
                     if not np.isnan(self.ineq_bounds[g_idx, 1]):
-                        g_upper[:, g_idx] = g_vals - self.ineq_bounds[g_idx, 1]
+                        g_upper[:, g_idx] = (g_vals - margin) - self.ineq_bounds[
+                            g_idx, 1
+                        ]
 
                 out["G"] = np.hstack(
                     (g_lower[:, self.g_lower_mask], g_upper[:, self.g_upper_mask])

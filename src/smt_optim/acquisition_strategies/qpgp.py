@@ -26,8 +26,9 @@ class qPGP(AcquisitionStrategy):
     points.
 
     Inequality constraints are handled as in MFSEGO: the candidates must satisfy the mean
-    predictions of the constraint surrogate models. If no candidate is predicted feasible, the
-    batch is the single least infeasible candidate.
+    predictions of the constraint surrogate models, optionally relaxed by
+    `relax_constraints`. If no candidate is predicted feasible, the batch is the single least
+    infeasible candidate.
 
     Only mono-objective, mono-fidelity and continuous problems with inequality constraints are
     supported.
@@ -55,6 +56,9 @@ class qPGP(AcquisitionStrategy):
         SBX crossover probability. Default is 0.9.
     eta: float, optional
         Distribution index of the SBX crossover and polynomial mutation. Default is 20.
+    relax_constraints: float, optional
+        Margin multiplier to relax the constraints using the variance predicted by the surrogate
+        models (relax * sigma), as in MFSEGO. Default is 0.0 (no relaxation).
     seed: int, optional
         Random seed for reproducibility. Default is None.
 
@@ -98,6 +102,7 @@ class qPGP(AcquisitionStrategy):
         n_gen: int = 100,
         crossover_prob: float = 0.9,
         eta: float = 20.0,
+        relax_constraints: float = 0.0,
         seed: int | None = None,
     ):
         super().__init__()
@@ -109,6 +114,7 @@ class qPGP(AcquisitionStrategy):
         self.n_gen = n_gen
         self.crossover_prob = crossover_prob
         self.eta = eta
+        self.relax_constraints = relax_constraints
         self.seed = seed
 
         self.validate_config(state)
@@ -134,9 +140,14 @@ class qPGP(AcquisitionStrategy):
         if not (callable(self.acq_init_1) and callable(self.acq_init_2)):
             raise TypeError("acq_init_1 and acq_init_2 must be callable initializers.")
 
+        cstr_required_methods = ["predict_values"]
+        if self.relax_constraints > 0:
+            cstr_required_methods.append("predict_variances")
+
         for c_id in range(state.problem.num_cstr):
-            if not callable(getattr(state.cstr_models[c_id], "predict_values", None)):
-                raise TypeError("Constraint model requires: 'predict_values' method.")
+            for method in cstr_required_methods:
+                if not callable(getattr(state.cstr_models[c_id], method, None)):
+                    raise TypeError(f"Constraint model requires: '{method}' method.")
 
     def get_infill(self, state: State) -> list[np.ndarray]:
         """
@@ -162,7 +173,9 @@ class qPGP(AcquisitionStrategy):
 
         # solve min(acq_1, acq_2) with NSGA-II
         bi_acquisition = init_bi_acquisition(state, self.acq_init_1, self.acq_init_2)
-        pymoo_prob = BiAcquisitionProblem(state, bi_acquisition)
+        pymoo_prob = BiAcquisitionProblem(
+            state, bi_acquisition, relax=self.relax_constraints
+        )
         algorithm = NSGA2(
             pop_size=self.pop_size,
             crossover=SBX(prob=self.crossover_prob, eta=self.eta),
@@ -190,7 +203,7 @@ class qPGP(AcquisitionStrategy):
 
 
 class BiAcquisitionProblem(PymooStateWrapper):
-    def __init__(self, state: State, bi_acquisition: Callable):
+    def __init__(self, state: State, bi_acquisition: Callable, relax: float = 0.0):
         """
         Pymoo problem of the bi-objective minimization of two acquisition functions.
 
@@ -201,6 +214,8 @@ class BiAcquisitionProblem(PymooStateWrapper):
         bi_acquisition : Callable
             Function of the points x of shape (num_points, num_dim) returning the values of the
             two acquisition functions of shape (num_points, 2), both to be minimized.
+        relax : float, optional
+            Margin multiplier relaxing the constraints by ``relax * sigma``. Default is 0.0.
 
         Notes
         -----
@@ -209,7 +224,7 @@ class BiAcquisitionProblem(PymooStateWrapper):
         the scaled design space.
         """
 
-        super().__init__(state, scaled=True, train=False)
+        super().__init__(state, scaled=True, train=False, relax=relax)
 
         self.bi_acquisition = bi_acquisition
         self.n_obj = 2
