@@ -202,6 +202,17 @@ class DriverConfig:
         their standard deviation. The design variables are normalized between 0 and 1.
     seed: default=None
         Seed for experiment reproducibility
+    n_jobs_eval: int, default=1
+        Number of processes evaluating the points of a batch in parallel (joblib). 1
+        evaluates them one after the other in the current process.
+    n_jobs_train: int, default=1
+        Number of processes training the surrogate models in parallel (joblib). 1 trains
+        them one after the other in the current process.
+    budget_per_batch: bool, default=False
+        If True, a batch of points evaluated in parallel costs the cost of its most expensive
+        fidelity level (one unit for a mono-fidelity problem), whatever its number of points.
+        The initial DoE is one batch. If False, every point costs the cost of its fidelity
+        level.
     """
 
     ctol: float = 1e-4  # tolerance for all constraints
@@ -221,6 +232,11 @@ class DriverConfig:
     )
     scaling: bool = True  # standardize the training data
     seed: None = None
+    n_jobs_eval: int = 1  # parallel evaluations of the points of a batch
+    n_jobs_train: int = 1  # parallel training of the surrogate models
+    budget_per_batch: bool = (
+        False  # a batch costs one evaluation of its costliest level
+    )
 
 
 class Driver:
@@ -252,7 +268,7 @@ class Driver:
         self.problem = problem
         self.config = config
 
-        self.state = State(problem)
+        self.state = State(problem, n_jobs=config.n_jobs_train)
         self.state.dataset.log_data = True
 
         self.strategy_kwargs = strategy_kwargs
@@ -265,7 +281,12 @@ class Driver:
         else:
             self.config.results_dir = None
 
-        self.evaluator = Evaluator(problem, config.results_dir)
+        self.evaluator = Evaluator(
+            problem,
+            config.results_dir,
+            n_jobs=config.n_jobs_eval,
+            budget_per_batch=config.budget_per_batch,
+        )
 
         # setup loggers
         self.loggers = []
