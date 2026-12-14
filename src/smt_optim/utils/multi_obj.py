@@ -353,26 +353,21 @@ class PymooStateWrapper(PymooProblem):
             g_upper = np.empty((num_pt, self.ineq_bounds.shape[0]))
 
             # sample inequality constraints
-            if self.n_ieq_constr > 0:
-                for g_idx, g_call in enumerate(self.g_callables):
-                    g_vals = self.g_callables[g_idx](x_scaled).ravel()
+            for g_idx, g_call in enumerate(self.g_callables):
+                g_vals = self.g_callables[g_idx](x_scaled).ravel()
 
-                    # relaxed constraints: mean +/- relax * sigma, as in MFSEGO
-                    margin = 0.0
-                    if self.relax > 0:
-                        s2 = self.g_models[g_idx].predict_variances(x_scaled).ravel()
-                        margin = self.relax * np.sqrt(np.maximum(0.0, s2))
+                # relaxed constraints: mean +/- relax * sigma, as in MFSEGO
+                margin = 0.0
+                if self.relax > 0:
+                    s2 = self.g_models[g_idx].predict_variances(x_scaled).ravel()
+                    margin = self.relax * np.sqrt(np.maximum(0.0, s2))
 
-                    if not np.isnan(self.ineq_bounds[g_idx, 0]):
-                        g_lower[:, g_idx] = self.ineq_bounds[g_idx, 0] - (
-                            g_vals + margin
-                        )
+                if not np.isnan(self.ineq_bounds[g_idx, 0]):
+                    g_lower[:, g_idx] = self.ineq_bounds[g_idx, 0] - (g_vals + margin)
 
-                    if not np.isnan(self.ineq_bounds[g_idx, 1]):
-                        g_upper[:, g_idx] = (g_vals - margin) - self.ineq_bounds[
-                            g_idx, 1
-                        ]
+                if not np.isnan(self.ineq_bounds[g_idx, 1]):
+                    g_upper[:, g_idx] = (g_vals - margin) - self.ineq_bounds[g_idx, 1]
 
-                out["G"] = np.hstack(
-                    (g_lower[:, self.g_lower_mask], g_upper[:, self.g_upper_mask])
-                )
+            out["G"] = np.hstack(
+                (g_lower[:, self.g_lower_mask], g_upper[:, self.g_upper_mask])
+            )
