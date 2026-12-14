@@ -206,6 +206,12 @@ class DriverConfig:
         Number of processes training the surrogate models in parallel (joblib). 1 trains
         them one after the other in the current process, -1 uses all the CPUs and -2 all
         but one.
+    n_jobs_eval: int, default=1
+        Number of processes evaluating the points of a batch in parallel (joblib). 1
+        evaluates them one after the other in the current process, and every evaluation
+        costs the cost of its fidelity level. Above 1, a batch proposed by the strategy costs
+        one unit of budget, whatever its number of points. The initial DoE is always counted
+        point by point.
     """
 
     ctol: float = 1e-4  # tolerance for all constraints
@@ -226,6 +232,7 @@ class DriverConfig:
     scaling: bool = True  # standardize the training data
     seed: None = None
     n_jobs_train: int = 1  # parallel training of the surrogate models
+    n_jobs_eval: int = 1  # parallel evaluations of the points of a batch
 
 
 class Driver:
@@ -235,6 +242,7 @@ class Driver:
         config: DriverConfig,
         strategy: AcquisitionStrategy,
         strategy_kwargs: dict = {},
+        evaluator: Evaluator | None = None,
     ):
         """
         Initializes the object with the given parameters.
@@ -249,6 +257,10 @@ class Driver:
             The infill sampling strategy to use.
         strategy_kwargs : dict, optional
             Additional keyword arguments passed to the strategy constructor (default is an empty dictionary).
+        evaluator : Evaluator, optional
+            Evaluator of the expensive functions, for a custom way of evaluating the points (a
+            subclass overriding `Evaluator.run`). By default (None), an Evaluator using
+            `config.n_jobs_eval` is built.
 
         Notes
         -----
@@ -270,7 +282,16 @@ class Driver:
         else:
             self.config.results_dir = None
 
-        self.evaluator = Evaluator(problem, config.results_dir)
+        if evaluator is None:
+            self.evaluator = Evaluator(
+                problem,
+                config.results_dir,
+                n_jobs=config.n_jobs_eval,
+            )
+        else:
+            # the results directory is only known once the Driver has created it
+            evaluator.res_path = config.results_dir
+            self.evaluator = evaluator
 
         # setup loggers
         self.loggers = []
