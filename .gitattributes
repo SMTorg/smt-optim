@@ -6,3 +6,5 @@
 # -diff: treat as binary so they report 0 insertions/deletions in diff stats.
 examples/data/** linguist-generated=true
 examples/data/**/*.csv -diff
+
+* text=auto eol=lf

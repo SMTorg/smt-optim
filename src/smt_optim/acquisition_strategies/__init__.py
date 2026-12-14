@@ -1,5 +1,7 @@
+import warnings
+
 from .base import AcquisitionStrategy
-from .mfsego import MFSEGO
+from .sego import SEGO
 from .vfpi import VFPI
 from .mosego import MOSEGO
 from .bisego import BiSEGO
@@ -8,10 +10,22 @@ from .qlogei import qLogEI
 
 __all__ = [
     "AcquisitionStrategy",
-    "MFSEGO",
+    "SEGO",
     "VFPI",
     "MOSEGO",
     "BiSEGO",
     "qPGP",
     "qLogEI",
 ]
+
+
+def __getattr__(name: str):
+    if name == "MFSEGO":
+        warnings.warn(
+            "'MFSEGO' is deprecated and will be removed in a future release; "
+            "use 'SEGO' instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return SEGO
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

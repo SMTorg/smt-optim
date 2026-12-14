@@ -20,7 +20,7 @@ from smt_optim.subsolvers.multistart import mixvar_multistart_minimize
 from smt_optim.subsolvers import multistart_minimize
 
 
-class MFSEGO(AcquisitionStrategy):
+class SEGO(AcquisitionStrategy):
     """
     Multi-Fidelity Super Efficient Global Optimization (MF-SEGO) strategy.
 
@@ -53,6 +53,8 @@ class MFSEGO(AcquisitionStrategy):
 
     Other Parameters
     ----------------
+    All of the following are keyword-only arguments of ``__init__``.
+
     acq_func: callable, optional
         Acquisition function used to rank candidate points (default: log_ei).
     n_start: int, optional
@@ -79,7 +81,25 @@ class MFSEGO(AcquisitionStrategy):
     SMT's MFK model must be used.
     """
 
-    def __init__(self, state: State, **kwargs):
+    def __init__(
+        self,
+        state: State,
+        *,
+        acq_func: Callable = log_ei,
+        fmin_crit: str = "min_rscv",  # broken -> to be removed (min_rscv, fmin, mean_rscv)
+        n_start: int | None = None,
+        fidelity_crit: str = "obj-only",
+        select_fidelity: bool = True,
+        min_rscv_first: bool = False,
+        filter_rscv: bool = False,
+        optimize_best: bool = False,
+        relax_constraints: float = 0.0,
+        cr_override: float | None = None,
+        sp_method: str = "SLSQP",
+        sp_tol: float = float(np.sqrt(np.finfo(float).eps)),
+        var_red_corr: str | None = None,
+        seed: int | None = None,
+    ):
         """
         Initialize the MFSEGO acquisition strategy.
 
@@ -87,49 +107,49 @@ class MFSEGO(AcquisitionStrategy):
         ----------
         state : State
             Optimization state.
-
-        **kwargs
-            Optional configuration parameters. See class docstring for full list.
-
-        Raises
-        ------
-        TypeError
-            If unexpected keyword arguments are provided.
+        acq_func : callable, optional
+            Acquisition function (default: log_ei).
+        fmin_crit : str, optional
+            Criterion used to define the current best value.
+        n_start : int, optional
+            Number of multistart initializations. Defaults to 20 when None.
+        fidelity_crit : {"obj-only", "average", "optimistic", "pessimistic"}, optional
+            Strategy used to select the fidelity level.
+        select_fidelity : bool, optional
+            If False, always sample all fidelity levels.
+        min_rscv_first : bool, optional
+        filter_rscv : bool, optional
+        optimize_best : bool, optional
+        relax_constraints : float, optional
+            Constraint relaxation margin multiplier (relax * sigma).
+        cr_override : float, optional
+            Override the optimizer cost ratio.
+        sp_method : str, optional
+            SciPy optimizer method.
+        sp_tol : float, optional
+            SciPy optimizer tolerance.
+        var_red_corr : str, optional
+            Variance reduction correction scheme.
+        seed : int, optional
+            Random seed.
         """
         super().__init__()
 
         self.acq_context = state
-        self.acq_func = kwargs.pop("acq_func", log_ei)  # expected_improvement, log_ei
-        self.fmin_crit = kwargs.pop(
-            "fmin_crit", "min_rscv"
-        )  # broken -> to be removed (min_rscv, fmin, mean_rscv)
-        # self.sub_optimizer = kwargs.pop("sub_optimizer", "COBYLA")
-        self.n_start = kwargs.pop("n_start", None)  # optimizer multistart
-        self.fidelity_crit = kwargs.pop(
-            "fidelity_crit", "obj-only"
-        )  # obj-only, average, optimistic, pessimistic
-        self.select_fidelity = kwargs.pop(
-            "select_fidelity", True
-        )  # if set to False, will always sample (LF+HF)
-        self.min_rscv_first = kwargs.pop("min_rscv_first", False)
-        self.filter_rscv = kwargs.pop("filter_rscv", False)
-        self.optimize_best = kwargs.pop("optimize_best", False)
-        self.relax_constraints = kwargs.pop("relax_constraints", 0.0)
-        self.cr_override = kwargs.pop(
-            "cr_override", None
-        )  # override optimizer Cost Ratio
-        self.sp_method = kwargs.pop("sp_method", "SLSQP")  # SciPy optimizer method
-        self.sp_tol = kwargs.pop(
-            "sp_tol", np.sqrt(np.finfo(float).eps)
-        )  # SciPy optimizer tolerance
-        self.var_red_corr = kwargs.pop(
-            "var_red_corr", None
-        )  # Variance reduction correction scheme
-
-        self.seed = kwargs.pop("seed", None)
-
-        if kwargs:
-            raise TypeError(f"Unexpected keyword arguments: {list(kwargs.keys())}")
+        self.acq_func = acq_func
+        self.fmin_crit = fmin_crit
+        self.n_start = n_start
+        self.fidelity_crit = fidelity_crit
+        self.select_fidelity = select_fidelity
+        self.min_rscv_first = min_rscv_first
+        self.filter_rscv = filter_rscv
+        self.optimize_best = optimize_best
+        self.relax_constraints = relax_constraints
+        self.cr_override = cr_override
+        self.sp_method = sp_method
+        self.sp_tol = sp_tol
+        self.var_red_corr = var_red_corr
+        self.seed = seed
 
         if state and self.n_start is None:
             self.n_start = 20  # * state.problem.num_dim
