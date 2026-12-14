@@ -2,6 +2,9 @@ import unittest
 
 import numpy as np
 
+from smt_optim.acquisition_strategies import MFSEGO
+from smt_optim.core import Driver, DriverConfig, ObjectiveConfig, Problem
+
 from smt_optim.core.state import train_models
 from smt_optim.surrogate_models import SmtAutoModel
 
@@ -44,6 +47,27 @@ class TestTrainModels(unittest.TestCase):
             np.testing.assert_allclose(
                 model.predict_values(self.xt[0]), yt[0], atol=1e-3
             )
+
+
+class TestDriverNJobsTrain(unittest.TestCase):
+    def test_n_jobs_train_passed_to_state(self):
+        problem = Problem(
+            obj_configs=[
+                ObjectiveConfig(
+                    objective=[lambda x: float(sum(x**2))], surrogate=SmtAutoModel
+                )
+            ],
+            design_space=np.array([[-1.0, 1.0], [-1.0, 1.0]]),
+        )
+        driver = Driver(
+            problem=problem,
+            config=DriverConfig(
+                max_iter=1, nt_init=5, n_jobs_train=3, results_dir=None
+            ),
+            strategy=MFSEGO,
+        )
+
+        self.assertEqual(driver.state.n_jobs, 3)
 
 
 if __name__ == "__main__":

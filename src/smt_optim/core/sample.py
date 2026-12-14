@@ -7,7 +7,6 @@ import csv
 import os
 
 import numpy as np
-from joblib import Parallel, delayed
 
 
 from smt_optim.utils.constraints import compute_rscv
@@ -282,44 +281,6 @@ def sample_func(x_new: np.ndarray, func: Callable) -> tuple[float, float]:
     return output, elapsed_time
 
 
-def evaluate_point(
-    x_new: np.ndarray, obj_funcs: list[Callable], cstr_funcs: list[Callable]
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """
-    Evaluates the objectives and the constraints of a problem at one point.
-
-    Parameters
-    ----------
-    x_new : np.ndarray
-        Point to sample.
-    obj_funcs : list[Callable]
-        Objective functions of the fidelity level of the point.
-    cstr_funcs : list[Callable]
-        Constraint functions of the fidelity level of the point.
-
-    Returns
-    -------
-    tuple[np.ndarray, np.ndarray, np.ndarray]
-        Objective values of shape (num_obj,), constraint values of shape (num_cstr,), and
-        evaluation times of shape (num_obj + num_cstr,).
-
-
-    """
-    obj_values = np.empty(len(obj_funcs))
-    cstr_values = np.empty(len(cstr_funcs))
-    times = np.empty(len(obj_funcs) + len(cstr_funcs))
-
-    for obj_idx, func in enumerate(obj_funcs):
-        obj_values[obj_idx], times[obj_idx] = sample_func(x_new, func)
-
-    for cstr_idx, func in enumerate(cstr_funcs):
-        cstr_values[cstr_idx], times[len(obj_funcs) + cstr_idx] = sample_func(
-            x_new, func
-        )
-
-    return obj_values, cstr_values, times
-
-
 class Evaluator:
     """
     Evaluate the expensive-to-evaluate functions.
@@ -330,27 +291,12 @@ class Evaluator:
         Optimization problem.
     res_path: str | None
         DOE logging directory path.
-    n_jobs: int
-        Number of processes evaluating the points of a batch in parallel (joblib). 1
-        evaluates them one after the other in the current process.
-    budget_per_batch: bool
-        If True, a batch costs the cost of its most expensive fidelity level, whatever its
-        number of points (parallel evaluations). If False, every point costs the cost of its
-        fidelity level.
 
     """
 
-    def __init__(
-        self,
-        problem,
-        res_path: str | None = None,
-        n_jobs: int = 1,
-        budget_per_batch: bool = False,
-    ):
+    def __init__(self, problem, res_path: str | None = None):
         self.problem = problem
         self.res_path = res_path
-        self.n_jobs = n_jobs
-        self.budget_per_batch = budget_per_batch
 
     def sample_func(self, infill: list[np.ndarray | None], state) -> None:
         """
@@ -368,63 +314,54 @@ class Evaluator:
         Returns
         -------
         None
-
-        Notes
-        -----
-        With ``n_jobs > 1``, the points are evaluated in parallel; the samples are still added
-        to the dataset in the order of `infill`.
         """
-        points = [
-            (lvl, x_lvl[idx, :])
-            for lvl, x_lvl in enumerate(infill)
-            if x_lvl is not None
-            for idx in range(x_lvl.shape[0])
-        ]
+        for lvl, x_lvl in enumerate(infill):
+            if x_lvl is None:
+                continue
 
-        if len(points) == 0:
-            return
+            else:
+                for idx in range(x_lvl.shape[0]):
+                    x_new = x_lvl[idx, :]
 
-        def funcs(lvl):
-            return (
-                [f[lvl] for f in self.problem.obj_funcs],
-                [f[lvl] for f in self.problem.cstr_funcs],
-            )
+                    obj_values = np.empty(self.problem.num_obj)
+                    cstr_values = np.empty(self.problem.num_cstr)
+                    times = np.empty(self.problem.num_obj + self.problem.num_cstr)
 
-        if self.n_jobs == 1 or len(points) == 1:
-            outputs = [evaluate_point(x_new, *funcs(lvl)) for lvl, x_new in points]
-        else:
-            outputs = Parallel(n_jobs=min(self.n_jobs, len(points)))(
-                delayed(evaluate_point)(x_new, *funcs(lvl)) for lvl, x_new in points
-            )
+                    # samples objectives
+                    for obj_idx in range(self.problem.num_obj):
+                        obj_values[obj_idx], times[obj_idx] = sample_func(
+                            x_new, self.problem.obj_funcs[obj_idx][lvl]
+                        )
 
-        if self.budget_per_batch:
-            state.budget += max(state.problem.costs[lvl] for lvl, _ in points)
+                    # samples constraints
+                    for cstr_idx in range(self.problem.num_cstr):
+                        (
+                            cstr_values[cstr_idx],
+                            times[self.problem.num_obj + cstr_idx],
+                        ) = sample_func(x_new, self.problem.cstr_funcs[cstr_idx][lvl])
+                    state.budget += state.problem.costs[lvl]
 
-        for (lvl, x_new), (obj_values, cstr_values, times) in zip(points, outputs):
-            if not self.budget_per_batch:
-                state.budget += state.problem.costs[lvl]
+                    sample = Sample(
+                        x=x_new,
+                        fidelity=lvl,
+                        obj=obj_values,
+                        cstr=cstr_values,
+                        eval_time=times,
+                        metadata={
+                            "iter": state.iter,
+                            "budget": state.budget,
+                            "rscv": compute_rscv(
+                                cstr_values.reshape(1, -1), state.problem.cstr_configs
+                            ).item(),
+                        },
+                    )
 
-            sample = Sample(
-                x=x_new,
-                fidelity=lvl,
-                obj=obj_values,
-                cstr=cstr_values,
-                eval_time=times,
-                metadata={
-                    "iter": state.iter,
-                    "budget": state.budget,
-                    "rscv": compute_rscv(
-                        cstr_values.reshape(1, -1), state.problem.cstr_configs
-                    ).item(),
-                },
-            )
+                    # adds sample to dataset
+                    state.dataset.add(sample)
 
-            # adds sample to dataset
-            state.dataset.add(sample)
-
-            # logs the sample to the DOE file if DOE logging is enabled
-            if self.res_path is not None:
-                self.log_sample(sample)
+                    # logs the sample to the DOE file if DOE logging is enabled
+                    if self.res_path is not None:
+                        self.log_sample(sample)
 
     def log_sample(self, sample) -> None:
         """
