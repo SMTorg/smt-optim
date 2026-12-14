@@ -47,6 +47,18 @@ class LinearModel:
         return x[:, :1].copy()
 
 
+class ConstantModel:
+    def __init__(self, mu, var):
+        self.mu = mu
+        self.var = var
+
+    def predict_values(self, x):
+        return np.full((x.shape[0], 1), self.mu)
+
+    def predict_variances(self, x):
+        return np.full((x.shape[0], 1), self.var)
+
+
 class TestPymooStateWrapper(unittest.TestCase):
     def test_lower_and_upper_bounds(self):
         problem = Problem(
@@ -79,6 +91,51 @@ class TestPymooStateWrapper(unittest.TestCase):
         np.testing.assert_array_equal(
             np.all(out["G"] <= 0, axis=1), [False, True, False]
         )
+
+    def evaluate_relaxed(self, relax):
+        # constraint 0: g(x) <= 1.0, constraint 1: g(x) >= 10.0
+        problem = Problem(
+            obj_configs=[ObjectiveConfig([lambda x: 0.0], SmtAutoModel)],
+            design_space=np.array([[0.0, 1.0]]),
+            cstr_configs=[
+                ConstraintConfig([lambda x: 0.0], upper=1.0, surrogate=SmtAutoModel),
+                ConstraintConfig([lambda x: 0.0], lower=10.0, surrogate=SmtAutoModel),
+            ],
+        )
+        state = State(problem)
+        state.obj_models = [ConstantModel(0.0, 0.0)]
+        # mu=2.0 and var=4.0 (so s=2.0) for both constraints
+        state.cstr_models = [ConstantModel(2.0, 4.0), ConstantModel(2.0, 4.0)]
+        state.cstr_lower = np.array([np.nan, 10.0])
+        state.cstr_upper = np.array([1.0, np.nan])
+
+        pymoo_prob = PymooStateWrapper(state, scaled=True, train=False, relax=relax)
+        out = dict()
+        pymoo_prob._evaluate(np.array([[0.5]]), out)
+        # columns of G: the lower bounds, then the upper bounds
+        return out["G"][0]
+
+    def test_relaxation(self):
+        g_lower, g_upper = self.evaluate_relaxed(relax=3.0)
+
+        # Lower bound: g(x) >= 10.0
+        # Relaxed should be: g(x) + 3s >= 10.0 => 2.0 + 3*2.0 = 8.0 >= 10.0 (False, violation)
+        # Pymoo G: 10.0 - 8.0 = 2.0 <= 0
+        self.assertAlmostEqual(g_lower, 2.0)
+
+        # Upper bound: g(x) <= 1.0
+        # Relaxed should be: g(x) - 3s <= 1.0 => 2.0 - 3*2.0 = -4.0 <= 1.0 (True!)
+        # Pymoo G: -4.0 - 1.0 = -5.0 <= 0
+        self.assertAlmostEqual(g_upper, -5.0)
+
+    def test_no_relaxation(self):
+        g_lower, g_upper = self.evaluate_relaxed(relax=0.0)
+
+        # Lower bound: 2.0 >= 10.0 (False) => Pymoo G: 10.0 - 2.0 = 8.0 <= 0
+        self.assertAlmostEqual(g_lower, 8.0)
+
+        # Upper bound: 2.0 <= 1.0 (False) => Pymoo G: 2.0 - 1.0 = 1.0 <= 0
+        self.assertAlmostEqual(g_upper, 1.0)
 
 
 if __name__ == "__main__":
