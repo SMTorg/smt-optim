@@ -25,7 +25,13 @@ class qPGP(AcquisitionStrategy):
     k-means, and one candidate per cluster is selected to form the batch of `batch_size` infill
     points.
 
-    Only unconstrained, mono-objective, mono-fidelity and continuous problems are supported.
+    Inequality constraints are handled as in MFSEGO: the candidates must satisfy the mean
+    predictions of the constraint surrogate models, optionally relaxed by
+    `relax_constraints`. If no candidate is predicted feasible, the batch is the single least
+    infeasible candidate.
+
+    Only mono-objective, mono-fidelity and continuous problems with inequality constraints are
+    supported.
 
     Parameters
     ----------
@@ -50,6 +56,9 @@ class qPGP(AcquisitionStrategy):
         SBX crossover probability. Default is 0.9.
     eta: float, optional
         Distribution index of the SBX crossover and polynomial mutation. Default is 20.
+    relax_constraints: float, optional
+        Margin multiplier to relax the constraints using the variance predicted by the surrogate
+        models (relax * sigma), as in MFSEGO. Default is 0.0 (no relaxation).
     seed: int, optional
         Random seed for reproducibility. Default is None.
 
@@ -93,6 +102,7 @@ class qPGP(AcquisitionStrategy):
         n_gen: int = 100,
         crossover_prob: float = 0.9,
         eta: float = 20.0,
+        relax_constraints: float = 0.0,
         seed: int | None = None,
     ):
         super().__init__()
@@ -104,6 +114,7 @@ class qPGP(AcquisitionStrategy):
         self.n_gen = n_gen
         self.crossover_prob = crossover_prob
         self.eta = eta
+        self.relax_constraints = relax_constraints
         self.seed = seed
 
         self.validate_config(state)
@@ -113,8 +124,9 @@ class qPGP(AcquisitionStrategy):
         if state.problem.num_obj > 1:
             raise ValueError("qPGP only supports mono-objective problems.")
 
-        if state.problem.num_cstr > 0:
-            raise ValueError("qPGP only supports unconstrained problems.")
+        for c_config in state.problem.cstr_configs:
+            if c_config.equal is not None:
+                raise ValueError("qPGP does not support equality constraints.")
 
         if state.problem.num_fidelity > 1:
             raise ValueError("qPGP only supports mono-fidelity problems.")
@@ -127,6 +139,15 @@ class qPGP(AcquisitionStrategy):
 
         if not (callable(self.acq_init_1) and callable(self.acq_init_2)):
             raise TypeError("acq_init_1 and acq_init_2 must be callable initializers.")
+
+        cstr_required_methods = ["predict_values"]
+        if self.relax_constraints > 0:
+            cstr_required_methods.append("predict_variances")
+
+        for c_id in range(state.problem.num_cstr):
+            for method in cstr_required_methods:
+                if not callable(getattr(state.cstr_models[c_id], method, None)):
+                    raise TypeError(f"Constraint model requires: '{method}' method.")
 
     def get_infill(self, state: State) -> list[np.ndarray]:
         """
@@ -141,7 +162,8 @@ class qPGP(AcquisitionStrategy):
         -------
         list of ndarray
             Single-element list containing the batch of shape
-            (min(batch_size, num_unique_pareto_points), num_dim).
+            (min(batch_size, num_unique_pareto_points), num_dim), or (1, num_dim) if no
+            candidate is predicted feasible.
         """
 
         if self.seed is not None:
@@ -151,22 +173,26 @@ class qPGP(AcquisitionStrategy):
 
         # solve min(acq_1, acq_2) with NSGA-II
         bi_acquisition = init_bi_acquisition(state, self.acq_init_1, self.acq_init_2)
-        pymoo_prob = BiAcquisitionProblem(state, bi_acquisition)
+        pymoo_prob = BiAcquisitionProblem(
+            state, bi_acquisition, relax=self.relax_constraints
+        )
         algorithm = NSGA2(
             pop_size=self.pop_size,
             crossover=SBX(prob=self.crossover_prob, eta=self.eta),
             mutation=PM(eta=self.eta),
             seed=self.seed,
+            return_least_infeasible=True,
         )
         res = minimize(pymoo_prob, algorithm, ("n_gen", self.n_gen), seed=self.seed)
 
         if res.X is None:
             raise RuntimeError("NSGA-II failed to return a Pareto set.")
 
-        # Pareto set
+        # Pareto set (feasible points only, or the least infeasible point if none is feasible)
         pareto_x = np.atleast_2d(res.X)
 
         acq_data["pareto_size"] = pareto_x.shape[0]
+        acq_data["feasible"] = bool(np.all(np.atleast_1d(res.CV) <= 0.0))
 
         # clustering of the Pareto set in the input space
         batch = select_batch(pareto_x, self.batch_size, seed=self.seed)
@@ -177,7 +203,7 @@ class qPGP(AcquisitionStrategy):
 
 
 class BiAcquisitionProblem(PymooStateWrapper):
-    def __init__(self, state: State, bi_acquisition: Callable):
+    def __init__(self, state: State, bi_acquisition: Callable, relax: float = 0.0):
         """
         Pymoo problem of the bi-objective minimization of two acquisition functions.
 
@@ -188,14 +214,17 @@ class BiAcquisitionProblem(PymooStateWrapper):
         bi_acquisition : Callable
             Function of the points x of shape (num_points, num_dim) returning the values of the
             two acquisition functions of shape (num_points, 2), both to be minimized.
+        relax : float, optional
+            Margin multiplier relaxing the constraints by ``relax * sigma``. Default is 0.0.
 
         Notes
         -----
         Extends `PymooStateWrapper` by replacing the objectives with `bi_acquisition`, evaluated
-        on the whole population at once. Uses the scaled design space.
+        on the whole population at once. The constraints are those of `PymooStateWrapper`. Uses
+        the scaled design space.
         """
 
-        super().__init__(state, scaled=True, train=False)
+        super().__init__(state, scaled=True, train=False, relax=relax)
 
         self.bi_acquisition = bi_acquisition
         self.n_obj = 2
@@ -205,6 +234,8 @@ class BiAcquisitionProblem(PymooStateWrapper):
         x_scaled = (x - self.l_bounds) / (self.u_bounds - self.l_bounds)
 
         out["F"] = self.bi_acquisition(x_scaled)
+
+        self._evaluate_constraints(x_scaled, out)
 
 
 def select_batch(
