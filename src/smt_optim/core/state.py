@@ -2,11 +2,64 @@ import copy
 import time
 
 import numpy as np
+from joblib import Parallel, delayed
 
 import smt.design_space as ds
 
 from smt_optim.core import OptimizationDataset
 from smt_optim.core.sample import Sample
+
+
+def train_model(model, xt: list[np.ndarray], yt: list[np.ndarray], kwargs: dict):
+    """
+    Trains one surrogate model and returns it.
+
+    Parameters
+    ----------
+    model : Surrogate
+        Model to train.
+    xt : list[np.ndarray]
+        Training variables, one array per fidelity level.
+    yt : list[np.ndarray]
+        Training values, one array per fidelity level.
+    kwargs : dict
+        Keyword arguments of the model's ``train`` method.
+
+    Returns
+    -------
+    Surrogate
+        The trained model. In a joblib worker process, it is a trained copy of ``model``.
+    """
+    model.train(xt, yt, **kwargs)
+    return model
+
+
+def train_models(models: list, data: list[tuple], n_jobs: int = 1) -> list:
+    """
+    Trains several independent surrogate models, in parallel with ``n_jobs > 1``.
+
+    Parameters
+    ----------
+    models : list
+        Models to train.
+    data : list[tuple]
+        ``(xt, yt, kwargs)`` of each model, as in `train_model`.
+    n_jobs : int, default=1
+        Number of processes training the models (joblib). 1 trains them one after the
+        other in the current process, -1 uses all the CPUs and -2 all but one.
+
+    Returns
+    -------
+    list
+        The trained models, in the order of ``models``. Each model is trained with its own
+        seed, so the models are the same whatever ``n_jobs``.
+    """
+    if n_jobs == 1 or len(models) == 1:
+        return [train_model(model, *args) for model, args in zip(models, data)]
+    return Parallel(n_jobs=min(n_jobs, len(models)))(
+        delayed(train_model)(model, *args) for model, args in zip(models, data)
+    )
+
 
 # from smt_optim.core import Problem
 
@@ -49,7 +102,7 @@ class State:
     -------
     scale_dataset(unit_std: bool)
         Scale data in the dataset. The scaled dataset is accessible using the `scaled_dataset`attribute.
-    build_models()
+    build_models(n_jobs: int)
         Builds the surrogate models based on the scale dataset.
     get_best_sample()
         Returns the best sample in the dataset.
@@ -208,9 +261,16 @@ class State:
 
             self.scaled_dataset.add(scaled_sample)
 
-    def build_models(self):
+    def build_models(self, n_jobs: int = 1):
         """
-        Builds the surrogate models.
+        Builds the surrogate models: trains every objective and constraint model on the scaled
+        dataset, in parallel with ``n_jobs > 1`` (see `train_models`).
+
+        Parameters
+        ----------
+        n_jobs : int, default=1
+            Number of processes training the models (joblib). 1 trains them one after the
+            other in the current process, -1 uses all the CPUs and -2 all but one.
 
         Returns
         -------
@@ -234,6 +294,7 @@ class State:
 
         t0 = time.perf_counter()
 
+        jobs = []  # (xt, yt, kwargs) of each model, objectives then constraints
         for idx in range(self.problem.num_obj):
             yt.append(
                 [
@@ -246,7 +307,7 @@ class State:
                 if self.problem.obj_configs[idx].surrogate_kwargs is not None
                 else dict()
             )
-            self.obj_models[idx].train(xt, yt[idx], **kwargs)
+            jobs.append((xt, yt[idx], kwargs))
 
         for idx in range(self.problem.num_cstr):
             ct.append(
@@ -260,7 +321,11 @@ class State:
                 if self.problem.cstr_configs[idx].surrogate_kwargs is not None
                 else dict()
             )
-            self.cstr_models[idx].train(xt, ct[idx], **kwargs)
+            jobs.append((xt, ct[idx], kwargs))
+
+        models = train_models(self.obj_models + self.cstr_models, jobs, n_jobs)
+        self.obj_models = models[: self.problem.num_obj]
+        self.cstr_models = models[self.problem.num_obj :]
 
         t1 = time.perf_counter()
 

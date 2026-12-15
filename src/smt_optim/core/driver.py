@@ -202,6 +202,10 @@ class DriverConfig:
         their standard deviation. The design variables are normalized between 0 and 1.
     seed: default=None
         Seed for experiment reproducibility
+    n_jobs_train: int, default=1
+        Number of processes training the surrogate models in parallel (joblib). 1 trains
+        them one after the other in the current process, -1 uses all the CPUs and -2 all
+        but one.
     """
 
     ctol: float = 1e-4  # tolerance for all constraints
@@ -221,6 +225,7 @@ class DriverConfig:
     )
     scaling: bool = True  # standardize the training data
     seed: None = None
+    n_jobs_train: int = 1  # parallel training of the surrogate models
 
 
 class Driver:
@@ -300,7 +305,7 @@ class Driver:
         state.scale_dataset(self.config.scaling)
 
         # build models
-        state.build_models()
+        state.build_models(n_jobs=self.config.n_jobs_train)
 
         # get infill
         t0 = time.perf_counter()
