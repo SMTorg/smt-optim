@@ -21,6 +21,11 @@ from smt_optim.subsolvers import multistart_minimize
 
 from smt_optim.acquisition_functions import AcqInit, legacy_acq_init
 
+FIDELITY_CRITERIA = ("obj-only", "optimistic", "pessimistic", "average", "cstr-only")
+VAR_RED_CORRECTIONS = (None, "max", "closest")
+CONSTRAINED_SP_METHODS = ("slsqp", "cobyla", "cobyqa", "trust-constr")
+EQUALITY_SP_METHODS = ("slsqp", "cobyla", "cobyqa", "trust-constr")
+
 
 class SEGO(AcquisitionStrategy):
     """
@@ -45,8 +50,9 @@ class SEGO(AcquisitionStrategy):
     MF-SEGO offers different fidelity selection criteria:
     - obj-only,
     - optimistic,
-    - pessimistic, and
-    - average.
+    - pessimistic,
+    - average, and
+    - cstr-only (single constraint only).
 
     Parameters
     ----------
@@ -58,24 +64,46 @@ class SEGO(AcquisitionStrategy):
     All of the following are keyword-only arguments of ``__init__``.
 
     acq_func: callable, optional
-        Acquisition function used to rank candidate points (default: log_ei).
+        Scalar acquisition function ``(mu, s2, f_min) -> float`` used to rank candidate points. It is wrapped
+        with `legacy_acq_init` and ignored if `acq_init` is given. Default = `log_ei`.
+    acq_init: callable, optional
+        Acquisition initializer ``(state) -> acq`` where ``acq(x)`` maps an array of shape (n, num_dim) to an
+        array of shape (n, 1) (higher is better). It is called once per iteration. Default = None
+        (use `acq_func`).
     n_start: int, optional
-        Number of multistart initializations for the inner optimizer. Default: 20.
-    fidelity_crit: {"obj-only", "average", "optimistic", "pessimistic"}, optional
-        Strategy used to select fidelity level. Default = "obj-only".
+        Number of multistart initializations for the inner optimizer. Default = None
+        (``clip(10 * num_dim, 20, 50)``).
+    fidelity_crit: {"obj-only", "optimistic", "pessimistic", "average", "cstr-only"}, optional
+        Criterion used to select the fidelity level. Default = "obj-only".
     select_fidelity: bool, optional
-        If False, always evaluate all fidelity levels. Default = True.
+        If False, always evaluate the highest fidelity level (and thus all levels, given the nested DoE).
+        Default = True.
     relax_constraints: float, optional
         Margin multiplier to relax the constraints using the variance predicted by the surrogate models (relax * sigma).
+        Must be non-negative. A value above 0 requires the constraint models to implement `predict_variances`.
         Default is 0.0 (no relaxation).
-    cr_override: float, optional
-        Override the cost ratio used for fidelity selection. Default = None (use the problem costs).
+    cr_override: list of float or np.ndarray, optional
+        Evaluation cost of each fidelity level used for fidelity selection instead of the problem costs. It must
+        contain one item per fidelity level, ordered from lowest to highest fidelity. Default = None
+        (use the problem costs).
     sp_method: str, optional
-        Optimization method passed to SciPy (e.g., "SLSQP", "COBYLA"). Default = "SLSQP".
+        Optimization method passed to SciPy. When the problem has constraints, it must be one of "SLSQP", "COBYLA",
+        "COBYQA" or "trust-constr". Default = "SLSQP".
     sp_tol: float, optional
-        Tolerance for the SciPy optimizer. Default = sqrt(machine epsilon).
-    var_red_corr: str, optional
-        Variance reduction correction scheme used for fidelity selection. Default = None.
+        Tolerance for the SciPy optimizer. Must be positive. Default = sqrt(machine epsilon).
+    var_red_corr: {None, "max", "closest"}, optional
+        Correction applied to the predicted variance of each fidelity level before computing the variance reduction
+        used for fidelity selection. The variance of the highest-fidelity training points, which is not zero for
+        ill-conditioned or noisy models, is used as a baseline and subtracted (negative values are clipped to 0), so
+        that this residual variance is not attributed to a reducible uncertainty. Only used in the multi-fidelity
+        setting.
+
+        - None: no correction.
+        - "max": subtracts, for each level, the maximum variance over the highest-fidelity training points.
+        - "closest": subtracts, for each prediction point and level, the variance of the closest
+          highest-fidelity training point.
+
+        Default = None.
     seed: int, optional
         Random seed for the multistart sampling. Default = None.
 
@@ -99,7 +127,7 @@ class SEGO(AcquisitionStrategy):
         fidelity_crit: str = "obj-only",
         select_fidelity: bool = True,
         relax_constraints: float = 0.0,
-        cr_override: float | None = None,
+        cr_override: list[float] | None = None,
         sp_method: str = "SLSQP",
         sp_tol: float = float(np.sqrt(np.finfo(float).eps)),
         var_red_corr: str | None = None,
@@ -118,7 +146,6 @@ class SEGO(AcquisitionStrategy):
         super().__init__()
 
         self.state = state
-        # self.acq_func = acq_func
         self.acq_init = acq_init if acq_init is not None else legacy_acq_init(acq_func)
         self.n_start = n_start
         self.fidelity_crit = fidelity_crit
@@ -131,17 +158,101 @@ class SEGO(AcquisitionStrategy):
         self.seed = seed
 
         if state and self.n_start is None:
-            self.n_start = 20  # * state.problem.num_dim
+            self.n_start = np.clip(10 * state.problem.num_dim, 20, 50)
 
         self.fmin: float | None = None  # current best feasible objective value
 
+        self.validate_config(self.state)
+
     def validate_config(self, state: State) -> None:
+        """
+        Validate the strategy configuration against the optimization state.
+
+        Parameters
+        ----------
+        state : State
+            Optimization state containing the problem definition and surrogate models.
+
+        Raises
+        ------
+        ValueError
+            If the problem or an option value is not supported.
+        TypeError
+            If an option has the wrong type or a surrogate model lacks a required method.
+        """
 
         if state.problem.num_obj > 1:
-            raise Exception("Multi-objective not implemented.")
+            raise ValueError(
+                "SEGO only supports mono-objective problems. Use MOSEGO instead."
+            )
 
-        if not isinstance(state.design_space, np.ndarray):
-            raise Exception("Design space must be a numpy array.")
+        if not callable(self.acq_init):
+            raise TypeError("`acq_init` must be a callable initializer.")
+
+        if not isinstance(self.n_start, (int, np.integer)) or self.n_start < 1:
+            raise ValueError(f"n_start must be a positive integer, got {self.n_start}.")
+
+        if self.fidelity_crit not in FIDELITY_CRITERIA:
+            raise ValueError(
+                f"fidelity_crit must be one of {FIDELITY_CRITERIA}, got '{self.fidelity_crit}'."
+            )
+
+        if (
+            self.fidelity_crit == "cstr-only"
+            and self.select_fidelity
+            and state.problem.num_fidelity > 1
+            and state.problem.num_cstr != 1
+        ):
+            raise ValueError(
+                "fidelity_crit 'cstr-only' requires exactly one constraint."
+            )
+
+        if self.var_red_corr not in VAR_RED_CORRECTIONS:
+            raise ValueError(
+                f"var_red_corr must be one of {VAR_RED_CORRECTIONS}, got '{self.var_red_corr}'."
+            )
+
+        if self.relax_constraints < 0:
+            raise ValueError(
+                f"relax_constraints must be non-negative, got {self.relax_constraints}."
+            )
+
+        if self.sp_tol <= 0:
+            raise ValueError(f"sp_tol must be positive, got {self.sp_tol}.")
+
+        if self.cr_override is not None:
+            if not isinstance(self.cr_override, (list, tuple, np.ndarray)):
+                raise TypeError(
+                    "cr_override must be a list or np.ndarray with one cost per fidelity level, "
+                    f"got {type(self.cr_override).__name__}."
+                )
+
+            if (
+                np.ndim(self.cr_override) != 1
+                or len(self.cr_override) != state.problem.num_fidelity
+            ):
+                raise ValueError(
+                    f"cr_override must contain {state.problem.num_fidelity} items (one per fidelity level), "
+                    f"got shape {np.shape(self.cr_override)}."
+                )
+
+        if state.problem.num_cstr > 0:
+            if self.sp_method.lower() not in CONSTRAINED_SP_METHODS:
+                raise ValueError(
+                    f"sp_method '{self.sp_method}' does not support constraints, "
+                    f"use one of {CONSTRAINED_SP_METHODS}."
+                )
+
+            has_equal = any(c.equal is not None for c in state.problem.cstr_configs)
+            if (
+                has_equal
+                and self.relax_constraints == 0
+                and self.sp_method.lower() not in EQUALITY_SP_METHODS
+            ):
+                raise ValueError(
+                    f"sp_method '{self.sp_method}' does not support equality constraints, "
+                    f"use one of {EQUALITY_SP_METHODS}."
+                )
 
         obj_required_methods = [
             "predict_values",
@@ -155,6 +266,8 @@ class SEGO(AcquisitionStrategy):
         cstr_required_methods = [
             "predict_values",
         ]
+        if self.relax_constraints > 0:
+            cstr_required_methods.append("predict_variances")
 
         for c_id in range(state.problem.num_cstr):
             for method in cstr_required_methods:
