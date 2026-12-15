@@ -60,16 +60,22 @@ class SEGO(AcquisitionStrategy):
     n_start: int, optional
         Number of multistart initializations for the inner optimizer. Default: 20.
     fidelity_crit: {"obj-only", "average", "optimistic", "pessimistic"}, optional
-        Strategy used to select fidelity level.
+        Strategy used to select fidelity level. Default = "obj-only".
     select_fidelity: bool, optional
-        If False, always evaluate all fidelity levels.
+        If False, always evaluate all fidelity levels. Default = True.
+    relax_constraints: float, optional
+        Margin multiplier to relax the constraints using the variance predicted by the surrogate models (relax * sigma).
+        Default is 0.0 (no relaxation).
+    cr_override: float, optional
+        Override the cost ratio used for fidelity selection. Default = None (use the problem costs).
     sp_method: str, optional
         Optimization method passed to SciPy (e.g., "SLSQP", "COBYLA"). Default = "SLSQP".
     sp_tol: float, optional
         Tolerance for the SciPy optimizer. Default = sqrt(machine epsilon).
-    relax_constraints: float, optional
-        Margin multiplier to relax the constraints using the variance predicted by the surrogate models (relax * sigma).
-        Default is 0.0 (no relaxation).
+    var_red_corr: str, optional
+        Variance reduction correction scheme used for fidelity selection. Default = None.
+    seed: int, optional
+        Random seed for the multistart sampling. Default = None.
 
     Notes
     -----
@@ -86,13 +92,9 @@ class SEGO(AcquisitionStrategy):
         state: State,
         *,
         acq_func: Callable = log_ei,
-        fmin_crit: str = "min_rscv",  # broken -> to be removed (min_rscv, fmin, mean_rscv)
         n_start: int | None = None,
         fidelity_crit: str = "obj-only",
         select_fidelity: bool = True,
-        min_rscv_first: bool = False,
-        filter_rscv: bool = False,
-        optimize_best: bool = False,
         relax_constraints: float = 0.0,
         cr_override: float | None = None,
         sp_method: str = "SLSQP",
@@ -101,49 +103,22 @@ class SEGO(AcquisitionStrategy):
         seed: int | None = None,
     ):
         """
-        Initialize the MFSEGO acquisition strategy.
+        Initialize the SEGO acquisition strategy.
 
         Parameters
         ----------
         state : State
             Optimization state.
-        acq_func : callable, optional
-            Acquisition function (default: log_ei).
-        fmin_crit : str, optional
-            Criterion used to define the current best value.
-        n_start : int, optional
-            Number of multistart initializations. Defaults to 20 when None.
-        fidelity_crit : {"obj-only", "average", "optimistic", "pessimistic"}, optional
-            Strategy used to select the fidelity level.
-        select_fidelity : bool, optional
-            If False, always sample all fidelity levels.
-        min_rscv_first : bool, optional
-        filter_rscv : bool, optional
-        optimize_best : bool, optional
-        relax_constraints : float, optional
-            Constraint relaxation margin multiplier (relax * sigma).
-        cr_override : float, optional
-            Override the optimizer cost ratio.
-        sp_method : str, optional
-            SciPy optimizer method.
-        sp_tol : float, optional
-            SciPy optimizer tolerance.
-        var_red_corr : str, optional
-            Variance reduction correction scheme.
-        seed : int, optional
-            Random seed.
+
+        See the class docstring for the description of the keyword-only arguments.
         """
         super().__init__()
 
         self.acq_context = state
         self.acq_func = acq_func
-        self.fmin_crit = fmin_crit
         self.n_start = n_start
         self.fidelity_crit = fidelity_crit
         self.select_fidelity = select_fidelity
-        self.min_rscv_first = min_rscv_first
-        self.filter_rscv = filter_rscv
-        self.optimize_best = optimize_best
         self.relax_constraints = relax_constraints
         self.cr_override = cr_override
         self.sp_method = sp_method
