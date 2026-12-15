@@ -317,13 +317,14 @@ class SEGO(AcquisitionStrategy):
 
         # selects highest fidelity level to sample
         fid_crit_t0 = perf_counter()
-        level = self.get_fidelity(next_x, state)[0]
+        levels = np.asarray(self.get_fidelity(next_x, state))
 
         # keeps the DoE nested -> requests sampling all lower fidelity levels
         infills = []
         for lvl in range(state.problem.num_fidelity):
-            if lvl <= level:
-                infills.append(next_x.copy().reshape(1, -1))
+            mask = levels >= lvl
+            if np.any(mask):
+                infills.append(next_x[mask].copy())
             else:
                 infills.append(None)
 
@@ -375,8 +376,8 @@ class SEGO(AcquisitionStrategy):
         -------
         np.ndarray of shape (num_points, num_dim)
             Location(s) in the scaled design space. `get_infill` requires this 2D shape, so
-            subclasses (e.g., batch strategies) only need to override this method to reuse the
-            fidelity selection. This implementation returns a single point, i.e. `num_points = 1`.
+            subclasses only need to override this method to reuse the fidelity selection.
+            This implementation returns a single point, i.e. `num_points = 1`.
 
         Notes
         -----
@@ -814,7 +815,6 @@ def select_fidelity_level(
             x_pred, costs, all_surrogates, corr_method
         )
 
-        # TODO: make it compatible with multiple infill points
         level = s2_red_norm[0].argmax(axis=1)
 
         for i in range(1, len(all_surrogates)):
