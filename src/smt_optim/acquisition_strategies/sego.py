@@ -7,7 +7,11 @@ from scipy.spatial.distance import cdist
 
 import smt.design_space as ds
 
-from smt_optim.acquisition_functions import log_ei
+from smt_optim.acquisition_functions import (
+    AcqInit,
+    legacy_acq_init,
+    log_ei,
+)
 from smt_optim.surrogate_models.base import Surrogate
 from smt_optim.acquisition_strategies import AcquisitionStrategy
 
@@ -18,8 +22,6 @@ from smt_optim.subsolvers.multistart import mixvar_multistart_minimize
 
 
 from smt_optim.subsolvers import multistart_minimize
-
-from smt_optim.acquisition_functions import AcqInit, legacy_acq_init
 
 FIDELITY_CRITERIA = ("obj-only", "optimistic", "pessimistic", "average", "cstr-only")
 VAR_RED_CORRECTIONS = (None, "max", "closest")
@@ -105,13 +107,17 @@ class SEGO(AcquisitionStrategy):
 
         Default = None.
     seed: int, optional
-        Random seed for the multistart sampling. Default = None.
+        Base random seed of the multistart sampling and optimization. The seed used at each iteration is derived
+        from `seed` and the iteration number, so runs are reproducible while the points change at every iteration.
+        Default = None (not seeded).
 
     Notes
     -----
-    When optimizing a high-dimensional problem, it is recommended to increase the number of
-    starting points (`n_start`). The default setting may be insufficient for problems with higher
-    dimensions or many constraints.
+    The default `n_start` already scales with the problem dimension (up to 50). For problems with many
+    constraints or a highly multimodal acquisition function, a larger `n_start` may still be needed.
+
+    The location of the infill point(s) is found by `get_location` and the fidelity level by `get_fidelity`.
+    Both can be overridden in a subclass; `get_location` may return several points.
 
     This acquisition strategy is designed to work with SMT's surrogate models. In the multi-fidelity setting,
     SMT's MFK model must be used.
@@ -127,7 +133,7 @@ class SEGO(AcquisitionStrategy):
         fidelity_crit: str = "obj-only",
         select_fidelity: bool = True,
         relax_constraints: float = 0.0,
-        cr_override: list[float] | None = None,
+        cr_override: list[float] | np.ndarray | None = None,
         sp_method: str = "SLSQP",
         sp_tol: float = float(np.sqrt(np.finfo(float).eps)),
         var_red_corr: str | None = None,
@@ -158,7 +164,7 @@ class SEGO(AcquisitionStrategy):
         self.seed = seed
 
         if state and self.n_start is None:
-            self.n_start = np.clip(10 * state.problem.num_dim, 20, 50)
+            self.n_start = int(np.clip(10 * state.problem.num_dim, 20, 50))
 
         self.fmin: float | None = None  # current best feasible objective value
 
@@ -274,7 +280,7 @@ class SEGO(AcquisitionStrategy):
                 if not callable(getattr(state.cstr_models[c_id], method, None)):
                     raise TypeError(f"Constraint model requires: '{method}' method.")
 
-    def get_infill(self, state: State) -> list[np.ndarray]:
+    def get_infill(self, state: State) -> list[np.ndarray | None]:
         """
         Compute the next infill point(s) using the acquisition strategy.
 
@@ -285,20 +291,27 @@ class SEGO(AcquisitionStrategy):
 
         Returns
         -------
-        list of ndarray
-            List of selected infill points. Each entry corresponds to a point
-            (and potentially a fidelity level, depending on configuration).
+        list of ndarray or None
+            One entry per fidelity level. Entry `l` is an array of shape (num_points_l, num_dim)
+            with the points to sample at level `l`, or None if no point is sampled at that level.
+            A point whose selected level is `L` is requested at all levels `0, ..., L` (nested DoE).
 
         Notes
         -----
         This method:
-        - Optimizes the acquisition function using a multistart strategy
-        - Applies the selected fidelity criterion if `select_fidelity=True`
-        - Uses SciPy optimizers (controlled via `sp_method`, `sp_tol`)
+        - Gets the infill location(s) from `get_location`
+        - Selects the fidelity level of each point with `get_fidelity`
+        - Logs `fmin` and `fid_crit_time` in `state.iter_log["acquisition"]`
+        - Derives the iteration seed from `seed` and `state.iter`
         """
 
-        if isinstance(self.seed, int) or isinstance(self.seed, float):
-            self.seed += 1
+        iter_seed = (
+            None
+            if self.seed is None
+            else int(
+                np.random.SeedSequence([self.seed, state.iter]).generate_state(1)[0]
+            )
+        )
 
         # fresh log for this iteration, shared with `get_location` (which writes into the same dict)
         acq_data = state.iter_log["acquisition"] = dict()
@@ -308,7 +321,7 @@ class SEGO(AcquisitionStrategy):
         self.fmin = best_sample.obj[0]  # mono-objective only
         acq_data["fmin"] = self.fmin
 
-        next_x = np.asarray(self.get_location(state))
+        next_x = np.asarray(self.get_location(state, seed=iter_seed))
         if next_x.ndim != 2 or next_x.shape[1] != state.problem.num_dim:
             raise ValueError(
                 f"`get_location` must return an array of shape (num_points, {state.problem.num_dim}), "
@@ -358,19 +371,22 @@ class SEGO(AcquisitionStrategy):
     def build_scipy_constraints(self, state: State) -> list[dict]:
         return build_scipy_constraints(state, self.relax_constraints)
 
-    def get_location(self, state: State) -> np.ndarray:
+    def get_location(self, state: State, seed: int | None = None) -> np.ndarray:
         """
         Find the location(s) to sample by maximizing the acquisition function.
 
         This is the hook to override to change how the infill location is found. It builds the
         acquisition function with `acq_init`, then runs a constrained multistart optimization
-        (SciPy, controlled by `sp_method`, `sp_tol`, `n_start` and `seed`). Mixed-variable
+        (SciPy, controlled by `sp_method`, `sp_tol`, `n_start` and `seed`). Subclasses overriding
+        this method must accept the `seed` argument. Mixed-variable
         problems use the dedicated mixed-variable multistart.
 
         Parameters
         ----------
         state : State
             Current optimization state, including surrogate models and data.
+        seed : int, optional
+            Seed of this iteration, derived by `get_infill`. Default = None (not seeded).
 
         Returns
         -------
@@ -404,8 +420,7 @@ class SEGO(AcquisitionStrategy):
             # generate starting points for the multistart optimization
             gen_t0 = perf_counter()
             # multi_x0 = self.generate_multistart_points(optimizer)
-            # TODO: initialize sampler in init class method
-            sampler = stats.qmc.LatinHypercube(d=state.problem.num_dim, rng=state.iter)
+            sampler = stats.qmc.LatinHypercube(d=state.problem.num_dim, rng=seed)
             multi_x0 = sampler.random(self.n_start)
             gen_t1 = perf_counter()
             acq_log["generate_init_points_time"] = gen_t1 - gen_t0
@@ -415,7 +430,7 @@ class SEGO(AcquisitionStrategy):
                 bounds=np.array([[0, 1]] * state.problem.num_dim),
                 multi_x0=multi_x0,
                 constraints=scipy_cstr,
-                seed=self.seed,
+                seed=seed,
                 tol=self.sp_tol,
                 method=self.sp_method,
             )
@@ -427,28 +442,28 @@ class SEGO(AcquisitionStrategy):
                 n_start=self.n_start,
                 method=self.sp_method,
                 tol=self.sp_tol,
-                seed=self.seed,
+                seed=seed,
             )
 
         # next infill location, shape (1, num_dim)
         return res.x.reshape(1, -1)
 
-    def get_fidelity(self, next_x: np.ndarray, state: State) -> list[int]:
+    def get_fidelity(self, next_x: np.ndarray, state: State) -> list[int] | np.ndarray:
         """
         Select the highest fidelity level to sample at the given point(s).
 
         Parameters
         ----------
-        next_x : np.ndarray
+        next_x : np.ndarray of shape (num_points, num_dim)
             The point(s) to sample at.
         state : State
             The current optimization state.
 
         Returns
         -------
-        levels : list[int] or array of int
-            The selected fidelity level(s). If `state.problem.num_fidelity` is 1, returns the single fidelity level;
-            otherwise, returns a list of fidelity levels, one for each point in `next_x`.
+        levels : list of int or np.ndarray of int
+            Selected fidelity level of each point in `next_x`, with `num_points` entries (0 is the lowest level).
+            The highest level is selected if the problem is mono-fidelity or `select_fidelity` is False.
 
         Notes
         -----

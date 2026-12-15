@@ -7,12 +7,12 @@ AcqFunc = Callable[[np.ndarray], np.ndarray]  # (n, d) -> (n, 1), higher is bett
 AcqInit = Callable[[State], AcqFunc]
 
 
-def legacy_acq_init(acq_func):
-    def init(state: State):
+def legacy_acq_init(acq_func: Callable) -> AcqInit:
+    def init(state: State) -> AcqFunc:
         fmin = state.get_best_sample(ctol=0.0, scaled=True).obj[0]
         model = state.obj_models[0]
 
-        def acq(x):
+        def acq(x: np.ndarray) -> np.ndarray:
             mu = model.predict_values(x)
             s2 = model.predict_variances(x)
             return np.array(
