@@ -46,7 +46,7 @@ def train_models(models: list, data: list[tuple], n_jobs: int = 1) -> list:
         ``(xt, yt, kwargs)`` of each model, as in `train_model`.
     n_jobs : int, default=1
         Number of processes training the models (joblib). 1 trains them one after the
-        other in the current process.
+        other in the current process, -1 uses all the CPUs and -2 all but one.
 
     Returns
     -------
@@ -102,17 +102,15 @@ class State:
     -------
     scale_dataset(unit_std: bool)
         Scale data in the dataset. The scaled dataset is accessible using the `scaled_dataset`attribute.
-    build_models()
+    build_models(n_jobs: int)
         Builds the surrogate models based on the scale dataset.
     get_best_sample()
         Returns the best sample in the dataset.
     """
 
-    def __init__(self, problem, n_jobs: int = 1):
+    def __init__(self, problem):
 
         self.problem = problem
-        # processes training the surrogate models (see train_models)
-        self.n_jobs = n_jobs
 
         self.iter = 0
         self.budget = 0
@@ -263,10 +261,16 @@ class State:
 
             self.scaled_dataset.add(scaled_sample)
 
-    def build_models(self):
+    def build_models(self, n_jobs: int = 1):
         """
         Builds the surrogate models: trains every objective and constraint model on the scaled
         dataset, in parallel with ``n_jobs > 1`` (see `train_models`).
+
+        Parameters
+        ----------
+        n_jobs : int, default=1
+            Number of processes training the models (joblib). 1 trains them one after the
+            other in the current process, -1 uses all the CPUs and -2 all but one.
 
         Returns
         -------
@@ -319,7 +323,7 @@ class State:
             )
             jobs.append((xt, ct[idx], kwargs))
 
-        models = train_models(self.obj_models + self.cstr_models, jobs, self.n_jobs)
+        models = train_models(self.obj_models + self.cstr_models, jobs, n_jobs)
         self.obj_models = models[: self.problem.num_obj]
         self.cstr_models = models[self.problem.num_obj :]
 

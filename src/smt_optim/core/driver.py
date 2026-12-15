@@ -204,7 +204,8 @@ class DriverConfig:
         Seed for experiment reproducibility
     n_jobs_train: int, default=1
         Number of processes training the surrogate models in parallel (joblib). 1 trains
-        them one after the other in the current process.
+        them one after the other in the current process, -1 uses all the CPUs and -2 all
+        but one.
     """
 
     ctol: float = 1e-4  # tolerance for all constraints
@@ -256,7 +257,7 @@ class Driver:
         self.problem = problem
         self.config = config
 
-        self.state = State(problem, n_jobs=config.n_jobs_train)
+        self.state = State(problem)
         self.state.dataset.log_data = True
 
         self.strategy_kwargs = strategy_kwargs
@@ -304,7 +305,7 @@ class Driver:
         state.scale_dataset(self.config.scaling)
 
         # build models
-        state.build_models()
+        state.build_models(n_jobs=self.config.n_jobs_train)
 
         # get infill
         t0 = time.perf_counter()
