@@ -19,6 +19,8 @@ from smt_optim.subsolvers.multistart import mixvar_multistart_minimize
 
 from smt_optim.subsolvers import multistart_minimize
 
+from smt_optim.acquisition_functions import AcqInit, legacy_acq_init
+
 
 class SEGO(AcquisitionStrategy):
     """
@@ -92,6 +94,7 @@ class SEGO(AcquisitionStrategy):
         state: State,
         *,
         acq_func: Callable = log_ei,
+        acq_init: AcqInit | None = None,
         n_start: int | None = None,
         fidelity_crit: str = "obj-only",
         select_fidelity: bool = True,
@@ -115,7 +118,8 @@ class SEGO(AcquisitionStrategy):
         super().__init__()
 
         self.state = state
-        self.acq_func = acq_func
+        # self.acq_func = acq_func
+        self.acq_init = acq_init if acq_init is not None else legacy_acq_init(acq_func)
         self.n_start = n_start
         self.fidelity_crit = fidelity_crit
         self.select_fidelity = select_fidelity
@@ -190,6 +194,86 @@ class SEGO(AcquisitionStrategy):
         self.fmin = best_sample.obj[0]  # mono-objective only
         acq_data["fmin"] = self.fmin
 
+        next_x = np.asarray(self.get_location(state))
+        if next_x.ndim != 2 or next_x.shape[1] != state.problem.num_dim:
+            raise ValueError(
+                f"`get_location` must return an array of shape (num_points, {state.problem.num_dim}), "
+                f"got {next_x.shape}."
+            )
+
+        # selects highest fidelity level to sample
+        fid_crit_t0 = perf_counter()
+        level = self.get_fidelity(next_x, state)[0]
+
+        # keeps the DoE nested -> requests sampling all lower fidelity levels
+        infills = []
+        for lvl in range(state.problem.num_fidelity):
+            if lvl <= level:
+                infills.append(next_x.copy().reshape(1, -1))
+            else:
+                infills.append(None)
+
+        fid_crit_t1 = perf_counter()
+        acq_data["fid_crit_time"] = fid_crit_t1 - fid_crit_t0
+
+        state.iter_log["acquisition"] = acq_data
+
+        return infills
+
+    def build_scipy_objective(self, state: State) -> Callable:
+        """
+        Build the SciPy objective (to minimize) from the acquisition function.
+
+        The acquisition function is initialized once with `acq_init(state)`, so quantities that do
+        not depend on the candidate point are computed once per iteration. Its sign is flipped
+        since SciPy minimizes.
+
+        Parameters
+        ----------
+        state : State
+            Current optimization state.
+
+        Returns
+        -------
+        Callable
+            Function of a 1D array `x` of shape (num_dim,) returning a float.
+        """
+
+        acq = self.acq_init(state)
+        return lambda x: -float(acq(x.reshape(1, -1)).item())
+
+    def build_scipy_constraints(self, state: State) -> list[dict]:
+        return build_scipy_constraints(state, self.relax_constraints)
+
+    def get_location(self, state: State) -> np.ndarray:
+        """
+        Find the location(s) to sample by maximizing the acquisition function.
+
+        This is the hook to override to change how the infill location is found. It builds the
+        acquisition function with `acq_init`, then runs a constrained multistart optimization
+        (SciPy, controlled by `sp_method`, `sp_tol`, `n_start` and `seed`). Mixed-variable
+        problems use the dedicated mixed-variable multistart.
+
+        Parameters
+        ----------
+        state : State
+            Current optimization state, including surrogate models and data.
+
+        Returns
+        -------
+        np.ndarray of shape (num_points, num_dim)
+            Location(s) in the scaled design space. `get_infill` requires this 2D shape, so
+            subclasses (e.g., batch strategies) only need to override this method to reuse the
+            fidelity selection. This implementation returns a single point, i.e. `num_points = 1`.
+
+        Notes
+        -----
+        The time spent generating the multistart points is stored in
+        `state.iter_log["acquisition"]["generate_init_points_time"]` (continuous problems only).
+        """
+
+        acq_log = state.iter_log.setdefault("acquisition", {})
+
         # scipy objective wrapper
         scipy_obj = self.build_scipy_objective(state)
 
@@ -208,12 +292,10 @@ class SEGO(AcquisitionStrategy):
             gen_t0 = perf_counter()
             # multi_x0 = self.generate_multistart_points(optimizer)
             # TODO: initialize sampler in init class method
-            sampler = stats.qmc.LatinHypercube(
-                d=state.problem.num_dim, rng=state.iter
-            )
+            sampler = stats.qmc.LatinHypercube(d=state.problem.num_dim, rng=state.iter)
             multi_x0 = sampler.random(self.n_start)
             gen_t1 = perf_counter()
-            acq_data["generate_init_points_time"] = gen_t1 - gen_t0
+            acq_log["generate_init_points_time"] = gen_t1 - gen_t0
 
             res = multistart_minimize(
                 scipy_obj,
@@ -235,40 +317,8 @@ class SEGO(AcquisitionStrategy):
                 seed=self.seed,
             )
 
-        # next infill location
-        next_x = res.x
-
-        # selects highest fidelity level to sample
-        fid_crit_t0 = perf_counter()
-        level = self.get_fidelity(next_x.reshape(1, -1), state)[0]
-
-        # keeps the DoE nested -> requests sampling all lower fidelity levels
-        infills = []
-        for lvl in range(state.problem.num_fidelity):
-            if lvl <= level:
-                infills.append(next_x.copy().reshape(1, -1))
-            else:
-                infills.append(None)
-
-        fid_crit_t1 = perf_counter()
-        acq_data["fid_crit_time"] = fid_crit_t1 - fid_crit_t0
-
-        state.iter_log["acquisition"] = acq_data
-
-        return infills
-
-    def build_scipy_objective(self, state: State) -> Callable:
-
-        def scipy_acq_func(x):
-            x = x.reshape(1, -1)
-            mu = state.obj_models[0].predict_values(x).item()
-            s2 = state.obj_models[0].predict_variances(x).item()
-            return -float(self.acq_func(mu, s2, self.fmin))
-
-        return scipy_acq_func
-
-    def build_scipy_constraints(self, state: State) -> list[dict]:
-        return build_scipy_constraints(state, self.relax_constraints)
+        # next infill location, shape (1, num_dim)
+        return res.x.reshape(1, -1)
 
     def get_fidelity(self, next_x: np.ndarray, state: State) -> list[int]:
         """
