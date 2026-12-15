@@ -300,7 +300,8 @@ class SEGO(AcquisitionStrategy):
         if isinstance(self.seed, int) or isinstance(self.seed, float):
             self.seed += 1
 
-        acq_data = dict()
+        # fresh log for this iteration, shared with `get_location` (which writes into the same dict)
+        acq_data = state.iter_log["acquisition"] = dict()
 
         # gets the current best feasible objective value from the scaled dataset
         best_sample = state.get_best_sample(ctol=0.0, scaled=True)
@@ -328,8 +329,6 @@ class SEGO(AcquisitionStrategy):
 
         fid_crit_t1 = perf_counter()
         acq_data["fid_crit_time"] = fid_crit_t1 - fid_crit_t0
-
-        state.iter_log["acquisition"] = acq_data
 
         return infills
 
