@@ -333,9 +333,10 @@ class Evaluator:
     n_jobs: int
         Number of processes evaluating the points of a batch in parallel (joblib). 1
         evaluates them one after the other in the current process, and every evaluation
-        costs the cost of its fidelity level. Above 1, a batch proposed by the strategy costs
-        one unit of budget, even if it has more points than processes. The initial DoE is
-        always counted point by point.
+        costs the cost of its fidelity level. -1 uses all the CPUs and -2 all but one. In
+        parallel (any value but 1), a batch proposed by the strategy costs one unit of budget,
+        even if it has more points than processes. The initial DoE is always counted point by
+        point.
 
     Notes
     -----
@@ -405,7 +406,7 @@ class Evaluator:
 
         Notes
         -----
-        The points are evaluated by `run`. With ``n_jobs > 1``, they are evaluated in parallel;
+        The points are evaluated by `run`. With ``n_jobs != 1``, they are evaluated in parallel;
         the samples are still added to the dataset in the order of `infill`.
         """
         points = [
@@ -422,7 +423,7 @@ class Evaluator:
 
         # parallel evaluations: a batch of the strategy costs one unit of budget, the
         # initial DoE (iteration 0) is counted point by point
-        per_batch = self.n_jobs > 1 and state.iter > 0
+        per_batch = self.n_jobs != 1 and state.iter > 0
         if per_batch:
             state.budget += 1
 

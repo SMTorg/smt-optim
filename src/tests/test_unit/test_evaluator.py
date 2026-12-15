@@ -72,6 +72,12 @@ class TestEvaluator(unittest.TestCase):
             state.dataset.export_as_dict()["budget"], [1, 1, 1, 1]
         )
 
+    def test_budget_per_batch_all_cpus(self):
+        # n_jobs=-1 (all the CPUs) is parallel too: the batch costs one evaluation
+        state = self.evaluate([self.x], n_jobs=-1)
+
+        self.assertEqual(state.budget, 1)
+
     def test_empty_infill(self):
         state = self.evaluate([None], n_jobs=2)
 

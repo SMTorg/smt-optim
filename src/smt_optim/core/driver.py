@@ -209,9 +209,9 @@ class DriverConfig:
     n_jobs_eval: int, default=1
         Number of processes evaluating the points of a batch in parallel (joblib). 1
         evaluates them one after the other in the current process, and every evaluation
-        costs the cost of its fidelity level. Above 1, a batch proposed by the strategy costs
-        one unit of budget, whatever its number of points. The initial DoE is always counted
-        point by point.
+        costs the cost of its fidelity level. -1 uses all the CPUs and -2 all but one. In
+        parallel (any value but 1), a batch proposed by the strategy costs one unit of budget,
+        whatever its number of points. The initial DoE is always counted point by point.
     """
 
     ctol: float = 1e-4  # tolerance for all constraints
