@@ -4,6 +4,7 @@ import numpy as np
 
 from smt_optim.core import Problem
 from smt_optim.core import ObjectiveConfig, ConstraintConfig, DriverConfig, Driver
+from smt_optim.core.state import State
 
 from smt_optim.surrogate_models.smt import SmtAutoModel
 
@@ -101,6 +102,60 @@ class TestOptimization(unittest.TestCase):
 
     # def test_sego_2d_2c(self):
     #     pass
+
+    def test_sego_validate_config(self):
+        def build(num_obj=1, num_fidelity=1, constrained=False):
+            problem = Problem(
+                obj_configs=[
+                    ObjectiveConfig(
+                        objective=[rosenbrock] * num_fidelity, surrogate=SmtAutoModel
+                    )
+                    for _ in range(num_obj)
+                ],
+                design_space=np.array([[-1.5, 1.5], [-1.5, 1.5]]),
+                cstr_configs=(
+                    [
+                        ConstraintConfig(
+                            constraint=[disk] * num_fidelity,
+                            upper=0.0,
+                            surrogate=SmtAutoModel,
+                        )
+                    ]
+                    if constrained
+                    else []
+                ),
+                costs=[1.0] * num_fidelity,
+            )
+            return State(problem)
+
+        invalid = [
+            (build(num_obj=2), dict(), ValueError),
+            (build(), dict(acq_init="not callable"), TypeError),
+            (build(), dict(n_start=0), ValueError),
+            (build(), dict(n_start=2.5), ValueError),
+            (build(), dict(fidelity_crit="unknown"), ValueError),
+            (build(num_fidelity=2), dict(fidelity_crit="cstr-only"), ValueError),
+            (build(), dict(var_red_corr="unknown"), ValueError),
+            (build(), dict(relax_constraints=-1.0), ValueError),
+            (build(), dict(sp_tol=0.0), ValueError),
+            (build(num_fidelity=2), dict(cr_override=[1.0]), ValueError),
+            (build(num_fidelity=2), dict(cr_override=np.ones((2, 1))), ValueError),
+            (build(num_fidelity=2), dict(cr_override=10.0), TypeError),
+            (build(constrained=True), dict(sp_method="L-BFGS-B"), ValueError),
+        ]
+
+        for state, kwargs, error in invalid:
+            with self.subTest(kwargs=kwargs):
+                with self.assertRaises(error):
+                    SEGO(state, **kwargs)
+
+        # valid configurations
+        SEGO(build())
+        SEGO(build(), n_start=5, var_red_corr="max")
+        SEGO(build(constrained=True), sp_method="slsqp", relax_constraints=0.5)
+        SEGO(build(num_fidelity=2), cr_override=[1.0, 10.0])
+        SEGO(build(num_fidelity=2), cr_override=np.array([1.0, 10.0]))
+        SEGO(build(num_fidelity=2, constrained=True), fidelity_crit="cstr-only")
 
 
 if __name__ == "__main__":
