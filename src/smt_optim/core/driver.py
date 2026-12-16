@@ -208,10 +208,14 @@ class DriverConfig:
         but one.
     n_jobs_eval: int, default=1
         Number of processes evaluating the points of a batch in parallel (joblib). 1
-        evaluates them one after the other in the current process, and every evaluation
-        costs the cost of its fidelity level. -1 uses all the CPUs and -2 all but one. In
-        parallel (any value but 1), a batch proposed by the strategy costs one unit of budget,
-        whatever its number of points. The initial DoE is always counted point by point.
+        evaluates them one after the other in the current process, and every evaluation adds
+        its cost to the budget. -1 uses all the CPUs and -2 all but one. In parallel (any
+        value but 1), a batch proposed by the strategy costs one evaluation (``costs[-1]`` of
+        the problem, 1 by default), whatever its number of points.
+    parallel_doe: bool, default=False
+        If True, the initial DoE is evaluated like the batches: in parallel with
+        ``n_jobs_eval`` processes, and counted as one batch. By default, its points are
+        evaluated one after the other and counted point by point.
     """
 
     ctol: float = 1e-4  # tolerance for all constraints
@@ -233,6 +237,7 @@ class DriverConfig:
     seed: None = None
     n_jobs_train: int = 1  # parallel training of the surrogate models
     n_jobs_eval: int = 1  # parallel evaluations of the points of a batch
+    parallel_doe: bool = False  # evaluate the initial DoE in parallel, as one batch
 
 
 class Driver:
@@ -259,8 +264,9 @@ class Driver:
             Additional keyword arguments passed to the strategy constructor (default is an empty dictionary).
         evaluator : Evaluator, optional
             Evaluator of the expensive functions, for a custom way of evaluating the points (a
-            subclass overriding `Evaluator.run`). By default (None), an Evaluator using
-            `config.n_jobs_eval` is built.
+            subclass overriding `Evaluator.run`). By default (None), an Evaluator is built.
+            In both cases, the `n_jobs_eval`, `parallel_doe` and `results_dir` settings of
+            the config are applied to the evaluator.
 
         Notes
         -----
@@ -287,10 +293,14 @@ class Driver:
                 problem,
                 config.results_dir,
                 n_jobs=config.n_jobs_eval,
+                parallel_doe=config.parallel_doe,
             )
         else:
-            # the results directory is only known once the Driver has created it
+            # the settings of the config apply to a given evaluator too (the results
+            # directory is only known once the Driver has created it)
             evaluator.res_path = config.results_dir
+            evaluator.n_jobs = config.n_jobs_eval
+            evaluator.parallel_doe = config.parallel_doe
             self.evaluator = evaluator
 
         # setup loggers

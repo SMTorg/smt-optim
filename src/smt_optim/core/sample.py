@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import Callable
+from typing import Callable, Iterable
 import time
 import warnings
 import numbers
@@ -293,9 +293,9 @@ def evaluate_point(
     x_new : np.ndarray
         Point to sample.
     obj_funcs : list[Callable]
-        Objective functions of the fidelity level of the point.
+        Objective functions to evaluate at the point.
     cstr_funcs : list[Callable]
-        Constraint functions of the fidelity level of the point.
+        Constraint functions to evaluate at the point.
 
     Returns
     -------
@@ -332,15 +332,21 @@ class Evaluator:
         DOE logging directory path.
     n_jobs: int
         Number of processes evaluating the points of a batch in parallel (joblib). 1
-        evaluates them one after the other in the current process, and every evaluation
-        costs the cost of its fidelity level. -1 uses all the CPUs and -2 all but one. In
-        parallel (any value but 1), a batch proposed by the strategy costs one unit of budget,
-        even if it has more points than processes. The initial DoE is always counted point by
-        point.
+        evaluates them one after the other in the current process, and every evaluation adds
+        its cost to the budget. -1 uses all the CPUs and -2 all but one. In parallel (any
+        value but 1), a batch proposed by the strategy costs one evaluation
+        (``problem.costs[-1]``, 1 by default).
+    parallel_doe: bool
+        If True, the initial DoE is evaluated like the batches: in parallel with ``n_jobs``
+        processes, and counted as one batch. If False, its points are evaluated one after
+        the other and counted point by point.
 
     Notes
     -----
-    To evaluate the points another way (a cluster, MPI, a job scheduler), subclass the
+    Each sample is added to the dataset and logged as soon as its evaluation is returned by
+    `run`, so the evaluated points are kept if the optimization fails.
+
+    To evaluate the points another way, subclass the
     Evaluator, override `run` and give the instance to the Driver. The budget, the dataset
     and the logging are still handled by `sample_func`.
 
@@ -351,27 +357,34 @@ class Evaluator:
         problem,
         res_path: str | None = None,
         n_jobs: int = 1,
+        parallel_doe: bool = False,
     ):
         self.problem = problem
         self.res_path = res_path
         self.n_jobs = n_jobs
+        self.parallel_doe = parallel_doe
 
     def run(
-        self, points: list[tuple[int, np.ndarray]]
-    ) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
+        self, points: list[tuple[int, np.ndarray]], n_jobs: int
+    ) -> Iterable[tuple[np.ndarray, np.ndarray, np.ndarray]]:
         """
         Evaluates the objectives and the constraints at a batch of points.
 
         Parameters
         ----------
         points : list[tuple[int, np.ndarray]]
-            Fidelity level and coordinates of each point.
+            Level (index of the functions to evaluate) and coordinates of each point.
+        n_jobs : int
+            Number of processes evaluating the points: ``n_jobs`` of the Evaluator, or 1 for
+            an initial DoE evaluated sequentially (see `parallel_doe`).
 
         Returns
         -------
-        list[tuple[np.ndarray, np.ndarray, np.ndarray]]
+        Iterable[tuple[np.ndarray, np.ndarray, np.ndarray]]
             Objective values, constraint values and evaluation times of each point (see
-            `evaluate_point`), in the order of `points`.
+            `evaluate_point`), in the order of `points`. The results are returned one at a
+            time, as soon as each point is evaluated, so that `sample_func` logs them right
+            away. A list is also accepted.
         """
 
         def funcs(lvl):
@@ -380,10 +393,10 @@ class Evaluator:
                 [f[lvl] for f in self.problem.cstr_funcs],
             )
 
-        if self.n_jobs == 1 or len(points) == 1:
-            return [evaluate_point(x_new, *funcs(lvl)) for lvl, x_new in points]
+        if n_jobs == 1 or len(points) == 1:
+            return (evaluate_point(x_new, *funcs(lvl)) for lvl, x_new in points)
 
-        return Parallel(n_jobs=min(self.n_jobs, len(points)))(
+        return Parallel(n_jobs=min(n_jobs, len(points)), return_as="generator")(
             delayed(evaluate_point)(x_new, *funcs(lvl)) for lvl, x_new in points
         )
 
@@ -406,8 +419,10 @@ class Evaluator:
 
         Notes
         -----
-        The points are evaluated by `run`. With ``n_jobs != 1``, they are evaluated in parallel;
-        the samples are still added to the dataset in the order of `infill`.
+        The points are evaluated by `run`. With ``n_jobs != 1``, they are evaluated in parallel
+        (the initial DoE only with `parallel_doe`); the samples are still added to the dataset
+        in the order of `infill`. Each sample is
+        added and logged as soon as its evaluation is returned.
         """
         points = [
             (lvl, x_lvl[idx, :])
@@ -419,16 +434,17 @@ class Evaluator:
         if len(points) == 0:
             return
 
-        outputs = self.run(points)
+        # the initial DoE (iteration 0) is evaluated in parallel only with parallel_doe
+        parallel = self.n_jobs != 1 and (state.iter > 0 or self.parallel_doe)
 
-        # parallel evaluations: a batch of the strategy costs one unit of budget, the
-        # initial DoE (iteration 0) is counted point by point
-        per_batch = self.n_jobs != 1 and state.iter > 0
-        if per_batch:
-            state.budget += 1
+        # a parallel batch costs one evaluation (problem.costs[-1], 1 by default)
+        if parallel:
+            state.budget += state.problem.costs[-1]
+
+        outputs = self.run(points, self.n_jobs if parallel else 1)
 
         for (lvl, x_new), (obj_values, cstr_values, times) in zip(points, outputs):
-            if not per_batch:
+            if not parallel:
                 state.budget += state.problem.costs[lvl]
 
             sample = Sample(
