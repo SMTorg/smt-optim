@@ -21,7 +21,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  check-notebooks:
+    name: Check executed notebooks are clean
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # Notebooks executed by the docs build must be committed without outputs or metadata.
+      - name: Check notebooks
+        run: python docs/check_notebooks_clean.py
+
   build:
+    needs: check-notebooks
     runs-on: ubuntu-latest
 
     steps:

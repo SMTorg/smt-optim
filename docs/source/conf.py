@@ -108,8 +108,8 @@ nb_execution_show_tb = True
 nb_execution_excludepatterns = [
     "_collections/tutorial/benchmarkproblems.ipynb",
     "_collections/tutorial/logging.ipynb",
-    "_collections/tutorial/postprocessing.ipynb",
-    "_collections/tutorial/multi_obj.ipynb",
+    # "_collections/tutorial/postprocessing.ipynb",
+    # "_collections/tutorial/multi_obj.ipynb",
     "_collections/tutorial/bisego.ipynb",
     # "benchmark_registry.ipynb",
     # "getting_started/mixed_var_optim.ipynb",
