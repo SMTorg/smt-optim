@@ -14,7 +14,6 @@ from smt.surrogate_models.krg_based import covariance_matrix
 
 from smt_optim.surrogate_models import Surrogate
 
-
 EPSILON = np.finfo(float).eps
 
 

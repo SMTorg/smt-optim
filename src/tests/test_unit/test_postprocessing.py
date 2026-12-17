@@ -68,9 +68,9 @@ def _table(costs, max_cost, metric="budget", n_dim=2):
                     "solved": bool(np.isfinite(c)),
                     "fmin": 0.0,
                     metric: c,
-                    f"max_{metric}": max_cost[algo]
-                    if isinstance(max_cost, dict)
-                    else max_cost,
+                    f"max_{metric}": (
+                        max_cost[algo] if isinstance(max_cost, dict) else max_cost
+                    ),
                 }
             )
     return pd.DataFrame(rows)

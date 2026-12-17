@@ -2,7 +2,6 @@ import unittest
 from smt_optim.benchmarks.registry import get_problem
 from smt_optim.frameworks import minimize
 
-
 MAX_ITER = 2
 N_START = 1
 

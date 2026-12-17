@@ -8,7 +8,6 @@ import smt.design_space as ds
 
 from smt_optim.benchmarks.base import BenchmarkProblem
 
-
 # MixVarBranin 4D (2 cont., 2 cat.)
 # MixVarAugmentedBranin 12D (10 cont., 2 cat.)
 # MixVarAugmentedBranin 12D (10 cont., 2 cat.)
