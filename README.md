@@ -49,7 +49,7 @@ The MO-SEGO strategy handles multi-objective problems, including constrained and
 
 ### Focus on batch optimization
 
-When several evaluations can run in parallel, the qLogEI strategy jointly optimizes a batch of points with a Monte-Carlo log expected improvement, and qPGP selects a batch from the Pareto set of two acquisition functions. Both currently target unconstrained, mono-objective, mono-fidelity, continuous problems.
+Batch strategies propose several well-spread points per iteration, which enriches the design of experiments quickly and lends itself to parallel evaluations. The qLogEI strategy jointly optimizes a batch of points with a Monte-Carlo log expected improvement, and qPGP selects a batch from the Pareto set of two acquisition functions. Both target mono-objective, mono-fidelity, continuous problems, and qPGP also supports inequality constraints.
 
 ### Focus on a modular framework
 

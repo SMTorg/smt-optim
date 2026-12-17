@@ -17,5 +17,6 @@
 ../../_collections/tutorial/benchmark_registry
 ../../_collections/tutorial/imse_example
 ../../_collections/tutorial/multi_obj
+../../_collections/tutorial/batch_optim
 ../../_collections/tutorial/postprocessing
 ```
