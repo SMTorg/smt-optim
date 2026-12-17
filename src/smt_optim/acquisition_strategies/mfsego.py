@@ -10,6 +10,7 @@ import smt.design_space as ds
 from smt_optim.acquisition_functions import log_ei
 from smt_optim.surrogate_models.base import Surrogate
 from smt_optim.acquisition_strategies import AcquisitionStrategy
+
 # from smt_optim.surrogate_models.smt import SmtMFK
 
 from smt_optim.core.state import State

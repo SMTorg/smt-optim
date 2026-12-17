@@ -8,7 +8,6 @@ from pathlib import Path
 
 import smt_optim.benchmarks.multiobj as multiobj_pkg
 
-
 DATA_DIR = Path(multiobj_pkg.__file__).parent / "data_onera"
 
 

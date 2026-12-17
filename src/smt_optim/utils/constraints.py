@@ -1,6 +1,5 @@
 import numpy as np
 
-
 # @overload
 # def compute_rscv(cstr_array: np.ndarray, cstr_config: list, g_tol: float = 0., h_tol: float = 0.) -> np.ndarray:
 #

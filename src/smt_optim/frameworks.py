@@ -115,15 +115,15 @@ def minimize(
         cstr_configs.append(
             ConstraintConfig(
                 c_dict["fun"],
-                equal=c_dict["equal"]
-                if c_dict.get("equal", None) is not None
-                else None,
-                lower=c_dict["lower"]
-                if c_dict.get("lower", None) is not None
-                else None,
-                upper=c_dict["upper"]
-                if c_dict.get("upper", None) is not None
-                else None,
+                equal=(
+                    c_dict["equal"] if c_dict.get("equal", None) is not None else None
+                ),
+                lower=(
+                    c_dict["lower"] if c_dict.get("lower", None) is not None else None
+                ),
+                upper=(
+                    c_dict["upper"] if c_dict.get("upper", None) is not None else None
+                ),
                 surrogate=surrogate,
             )
         )

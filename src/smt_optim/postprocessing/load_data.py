@@ -26,7 +26,6 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-
 # columns needed to load a file; the profiles additionally require "fidelity"
 REQUIRED_COLUMNS = {"iter", "budget", "f0", "rscv"}
 
