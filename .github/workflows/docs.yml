@@ -94,13 +94,14 @@ jobs:
           retention-days: 14
 
       - name: Upload Pages artifact
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'SMTorg/smt-optim'
         uses: actions/upload-pages-artifact@v3
         with:
           path: docs/_build/html
 
+  # Deploys only from a push to main on the upstream repository, never from forks.
   deploy:
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'SMTorg/smt-optim'
     needs: build
     runs-on: ubuntu-latest
 
