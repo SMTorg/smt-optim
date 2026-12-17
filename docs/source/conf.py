@@ -106,8 +106,12 @@ nb_execution_timeout = 900
 nb_execution_show_tb = True
 # Proof of concept: only the unconstrained and constrained notebooks are executed for now.
 nb_execution_excludepatterns = [
-    "_collections/tutorial/*.ipynb",
-    "benchmark_registry.ipynb",
+    "_collections/tutorial/benchmarkproblems.ipynb",
+    "_collections/tutorial/logging.ipynb",
+    "_collections/tutorial/postprocessing.ipynb",
+    "_collections/tutorial/multi_obj.ipynb",
+    "_collections/tutorial/bisego.ipynb",
+    # "benchmark_registry.ipynb",
     # "getting_started/mixed_var_optim.ipynb",
     # "getting_started/multifidelity_optim.ipynb",
 ]
