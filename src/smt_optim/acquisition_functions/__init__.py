@@ -1,3 +1,4 @@
+from .base import AcqFunc, AcqInit, legacy_acq_init
 from .expected_improvement import expected_improvement, vec_expected_improvement, log_ei
 from .probability_improvement import (
     probability_of_improvement,
@@ -17,6 +18,9 @@ from .bi_acquisition import init_bi_acquisition, negate
 from .q_log_expected_improvement import q_log_ei
 
 __all__ = [
+    "AcqFunc",
+    "AcqInit",
+    "legacy_acq_init",
     "expected_improvement",
     "vec_expected_improvement",
     "log_ei",
