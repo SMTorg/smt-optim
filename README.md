@@ -8,15 +8,11 @@
 <img src="docs/source/_static/logo_smt-optim_light.svg" alt="SMT-optim logo" width="250"></img>
 </div>
 
-# SMT-optim: A Python toolbox for constrained and multi-fidelity Bayesian optimization
+# SMT-optim: A Python toolbox for Bayesian optimization in engineering design
 
 ## Introduction
 
-SMT-optim is an open-source Python package for Bayesian optimization developed for research applications.
-It is well suited to expensive-to-evaluate black-box problems that offer limited exploitable structure,
-such as derivative information. The package supports constrained, multi-fidelity, multi-objective and
-batch (parallel) Bayesian optimization on mixed-variable design spaces, and ships with a benchmark
-library and post-processing tools for comparing solvers.
+SMT-optim is an open-source Python package for Bayesian optimization of expensive engineering problems, such as design optimization driven by high-fidelity simulations (CFD, structural analysis). It was developed for research applications in aircraft design and is well suited to black-box problems that offer limited exploitable structure, such as derivative information. The package supports constrained, multi-fidelity, multi-objective and batch (parallel) Bayesian optimization on mixed-variable design spaces, and ships with a benchmark library and post-processing tools for comparing solvers.
 
 ## Features at a glance
 
