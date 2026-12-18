@@ -81,6 +81,19 @@ jobs:
         run: cat _build/warnings.log || true
         working-directory: docs
 
+      # Sphinx saves the failing notebook cell and its traceback here, not in warnings.log.
+      - name: Show Sphinx crash log
+        if: failure()
+        run: |
+          mkdir -p docs/_build
+          for f in /tmp/sphinx-err-*.log; do
+            [ -e "$f" ] || continue
+            echo "::group::$f"
+            cat "$f"
+            echo "::endgroup::"
+            cp "$f" docs/_build/
+          done
+
       # The docs still contain unrelated warnings, so -W is not used yet.
       # Fail on warnings from the executed notebooks instead.
       - name: Fail on executed notebook warnings
@@ -99,6 +112,7 @@ jobs:
           path: |
             docs/_build/html
             docs/_build/warnings.log
+            docs/_build/sphinx-err-*.log
           if-no-files-found: warn
           retention-days: 14
 
