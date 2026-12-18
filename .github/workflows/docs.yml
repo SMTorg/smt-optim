@@ -2,7 +2,7 @@ name: Build and Deploy Docs
 
 on:
   push:
-    branches: [main, docs, chore/docs-ci]
+    branches: [main, docs]
   pull_request:
     branches: [main]
     paths:

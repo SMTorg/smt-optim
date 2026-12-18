@@ -42,6 +42,7 @@ Help in improving SMT-optim is greatly appreciated. Here are some guidelines for
 The documentation is built with Sphinx. Most notebooks in `docs/source/` and `examples/` are executed by CI, so the docs fail to build if a notebook breaks or stops converging.
 
 ### The notebooks must be committed clean
+
 Most notebooks executed by CI are re-run at build time, so they must be committed **without outputs,
 execution counts or editor metadata**. Before committing:
 
