@@ -1,7 +1,8 @@
 """Check that the notebooks executed during the docs build are clean.
 
 A notebook executed by CI must be committed without outputs, execution counts or
-editor metadata (it is re-executed at build time). Notebooks excluded from execution
+editor metadata (it is re-executed at build time). The notebook metadata (kernelspec,
+language_info) is stripped too, as it depends on the local environment. Notebooks excluded from execution
 through ``nb_execution_excludepatterns`` in ``docs/source/conf.py`` keep their stored
 outputs and are ignored.
 
@@ -23,7 +24,7 @@ CONF_PATH = SOURCE_DIR / "conf.py"
 # sphinx_collections copies ../examples into source/_collections/tutorial at build time
 COLLECTIONS = {DOCS_DIR.parent / "examples": "_collections/tutorial"}
 
-ALLOWED_NOTEBOOK_METADATA = {"kernelspec", "language_info"}
+ALLOWED_NOTEBOOK_METADATA: set[str] = set()
 ALLOWED_CELL_METADATA = {"tags"}
 
 
