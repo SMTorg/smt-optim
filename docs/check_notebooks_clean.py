@@ -34,7 +34,10 @@ def read_exclude_patterns() -> list[str]:
     for node in tree.body:
         if isinstance(node, ast.Assign):
             for target in node.targets:
-                if isinstance(target, ast.Name) and target.id == "nb_execution_excludepatterns":
+                if (
+                    isinstance(target, ast.Name)
+                    and target.id == "nb_execution_excludepatterns"
+                ):
                     return list(ast.literal_eval(node.value))
     return []
 
@@ -83,11 +86,15 @@ def find_issues(nb: dict) -> list[str]:
 
 def clean(nb: dict) -> None:
     nb["metadata"] = {
-        k: v for k, v in nb.get("metadata", {}).items() if k in ALLOWED_NOTEBOOK_METADATA
+        k: v
+        for k, v in nb.get("metadata", {}).items()
+        if k in ALLOWED_NOTEBOOK_METADATA
     }
     for cell in nb.get("cells", []):
         cell["metadata"] = {
-            k: v for k, v in cell.get("metadata", {}).items() if k in ALLOWED_CELL_METADATA
+            k: v
+            for k, v in cell.get("metadata", {}).items()
+            if k in ALLOWED_CELL_METADATA
         }
         if cell.get("cell_type") == "code":
             cell["outputs"] = []
