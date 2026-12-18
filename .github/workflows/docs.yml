@@ -24,6 +24,7 @@ jobs:
   check-notebooks:
     name: Check executed notebooks are clean
     runs-on: ubuntu-latest
+    timeout-minutes: 3
 
     steps:
       - name: Checkout repository
@@ -41,6 +42,7 @@ jobs:
   build:
     needs: check-notebooks
     runs-on: ubuntu-latest
+    timeout-minutes: 25
 
     steps:
       - name: Checkout repository
@@ -95,10 +97,10 @@ jobs:
           done
 
       # The docs still contain unrelated warnings, so -W is not used yet.
-      # Fail on warnings from the executed notebooks instead.
+      # Fail on warnings raised while executing the notebooks instead.
       - name: Fail on executed notebook warnings
         run: |
-          if grep -E "constrained_optim|mystnb" _build/warnings.log; then
+          if grep -E "\[mystnb\." _build/warnings.log; then
             echo "::error::Warnings found in the executed notebooks"
             exit 1
           fi
@@ -136,6 +138,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'SMTorg/smt-optim'
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 3
 
     permissions:
       pages: write

@@ -104,7 +104,8 @@ nb_execution_mode = "off"
 nb_execution_raise_on_error = True
 nb_execution_timeout = 900
 nb_execution_show_tb = True
-# Proof of concept: only the unconstrained and constrained notebooks are executed for now.
+# Notebooks excluded from execution keep their stored outputs and are not checked by
+# docs/check_notebooks_clean.py. Every other notebook is executed in CI.
 nb_execution_excludepatterns = [
     "_collections/tutorial/benchmarkproblems.ipynb",
     "_collections/tutorial/bisego.ipynb",
