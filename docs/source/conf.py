@@ -98,7 +98,19 @@ myst_enable_extensions = [
     "amsmath",  # enable some latex commands (e.g., align)
 ]
 
+# Notebooks are not executed by default (fast local builds, stored outputs are shown).
+# CI executes them with: sphinx-build -D nb_execution_mode=force ...
 nb_execution_mode = "off"
+nb_execution_raise_on_error = True
+nb_execution_timeout = 900
+nb_execution_show_tb = True
+# Notebooks excluded from execution keep their stored outputs and are not checked by
+# docs/check_notebooks_clean.py. Every other notebook is executed in CI.
+nb_execution_excludepatterns = [
+    "_collections/tutorial/benchmarkproblems.ipynb",
+    "_collections/tutorial/bisego.ipynb",
+]
+
 highlight_language = "python"
 pygments_style = "sphinx"
 nb_merge_streams = True
