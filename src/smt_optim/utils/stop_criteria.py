@@ -4,7 +4,7 @@ import numpy as np
 def check_stop_criteria(state, config) -> bool:
     # state.budget = compute_budget(state)
 
-    if state.iter >= config.max_iter:
+    if config.max_iter is not None and state.iter >= config.max_iter:
         return False
 
     elif state.budget >= config.max_budget:
