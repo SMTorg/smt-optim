@@ -60,6 +60,15 @@ class ConstantModel:
 
 
 class TestPymooStateWrapper(unittest.TestCase):
+    """
+    To be tested:
+    - lower and upper bounds of the same constraint
+    - each equality constraint is compared to its own value
+    - equality constraint followed by an inequality constraint
+    - constraints with and without relaxation
+
+    """
+
     def test_lower_and_upper_bounds(self):
         problem = Problem(
             obj_configs=[ObjectiveConfig([lambda x: 0.0], SmtAutoModel)],
@@ -91,6 +100,44 @@ class TestPymooStateWrapper(unittest.TestCase):
         np.testing.assert_array_equal(
             np.all(out["G"] <= 0, axis=1), [False, True, False]
         )
+
+    def evaluate_equality(self, cstr_configs, cstr_equal):
+        problem = Problem(
+            obj_configs=[ObjectiveConfig([lambda x: 0.0], SmtAutoModel)],
+            design_space=np.array([[0.0, 1.0]]),
+            cstr_configs=cstr_configs,
+        )
+        state = State(problem)
+        state.obj_models = [ConstantModel(0.0, 0.0)]
+        state.cstr_models = [ConstantModel(2.0, 0.0), ConstantModel(5.0, 0.0)]
+        # scaled bounds, normally set when the dataset is scaled
+        state.cstr_equal = np.array(cstr_equal)
+        state.cstr_lower = np.array([np.nan, np.nan])
+        state.cstr_upper = np.array([np.nan, 1.0])
+
+        pymoo_prob = PymooStateWrapper(state, scaled=True, train=False)
+        out = dict()
+        pymoo_prob._evaluate(np.array([[0.5]]), out)
+        return out["H"][0]
+
+    def test_multiple_equality_constraints(self):
+        cstr_configs = [
+            ConstraintConfig([lambda x: 0.0], equal=20.0, surrogate=SmtAutoModel),
+            ConstraintConfig([lambda x: 0.0], equal=40.0, surrogate=SmtAutoModel),
+        ]
+
+        # each constraint is compared to its own scaled value
+        h = self.evaluate_equality(cstr_configs, [2.0, 4.0])
+        np.testing.assert_allclose(h, [2.0 - 2.0, 5.0 - 4.0])
+
+    def test_equality_before_inequality_constraint(self):
+        cstr_configs = [
+            ConstraintConfig([lambda x: 0.0], equal=20.0, surrogate=SmtAutoModel),
+            ConstraintConfig([lambda x: 0.0], upper=10.0, surrogate=SmtAutoModel),
+        ]
+
+        h = self.evaluate_equality(cstr_configs, [1.5, np.nan])
+        np.testing.assert_allclose(h, [2.0 - 1.5])
 
     def evaluate_relaxed(self, relax):
         # constraint 0: g(x) <= 1.0, constraint 1: g(x) >= 10.0

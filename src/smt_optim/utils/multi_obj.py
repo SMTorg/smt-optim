@@ -274,8 +274,8 @@ class PymooStateWrapper(PymooProblem):
         for c_id, c_config in enumerate(prob.cstr_configs):
             if c_config.equal is not None:
                 self.h_callables.append(
-                    lambda x, f=self.state.cstr_models[c_id].predict_values, val=c_config.equal: (
-                        f(x).ravel() - self.state.cstr_equal[c_id]
+                    lambda x, f=self.state.cstr_models[c_id].predict_values, val=self.state.cstr_equal[c_id]: (
+                        f(x).ravel() - val
                     )
                 )
                 self.num_h += 1
