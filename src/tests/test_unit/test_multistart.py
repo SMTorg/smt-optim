@@ -1,8 +1,13 @@
 import unittest
 
 import numpy as np
+import smt.design_space as ds
 
-from smt_optim.subsolvers.multistart import multistart_minimize, MultistartResult
+from smt_optim.subsolvers.multistart import (
+    mixvar_multistart_minimize,
+    multistart_minimize,
+    MultistartResult,
+)
 
 
 class TestMultistartMinimize(unittest.TestCase):
@@ -117,6 +122,89 @@ class TestMultistartMinimize(unittest.TestCase):
         res = multistart_minimize(f, bounds, n_start=1)
 
         self.assertEqual(res.multi_x.shape[0], 1)
+
+
+class TestMixvarMultistartMinimize(unittest.TestCase):
+    """
+    To be tested:
+    - starting points are sampled in the scaled design space
+    - constraint violation (RSCV) is computed at the optimized points
+    - best feasible solution correctly selected
+
+    """
+
+    def test_starting_points_are_scaled(self):
+        design_space = ds.DesignSpace(
+            [ds.FloatVariable(10.0, 20.0), ds.IntegerVariable(0, 3)]
+        )
+
+        # optimum at x = 0.3 in the scaled design space
+        def f(x):
+            return (x[0] - 0.3) ** 2
+
+        res = mixvar_multistart_minimize(
+            f, design_space, n_start=5, seed=0, method="SLSQP"
+        )
+
+        # continuous variables are scaled between 0 and 1
+        self.assertTrue(np.all(res.multi_x0[:, 0] >= 0.0))
+        self.assertTrue(np.all(res.multi_x0[:, 0] <= 1.0))
+
+        # integer variables are not scaled
+        self.assertGreater(np.max(res.multi_x0[:, 1]), 1.0)
+
+        self.assertAlmostEqual(res.x[0], 0.3, places=3)
+
+    def test_rscv_of_optimized_points(self):
+        design_space = ds.DesignSpace(
+            [ds.FloatVariable(0.0, 1.0), ds.IntegerVariable(0, 3)]
+        )
+
+        def f(x):
+            return (x[0] - 0.1) ** 2 + x[1]
+
+        # feasible when x[0] >= 0.7 and x[0] = 0.8
+        def ineq(x):
+            return x[0] - 0.7
+
+        def eq(x):
+            return x[0] - 0.8
+
+        constraints = [{"type": "ineq", "fun": ineq}, {"type": "eq", "fun": eq}]
+
+        res = mixvar_multistart_minimize(
+            f, design_space, constraints, n_start=5, seed=0, method="SLSQP"
+        )
+
+        expected = [min(0, ineq(x)) ** 2 + eq(x) ** 2 for x in res.multi_x]
+        np.testing.assert_allclose(res.multi_rscv, expected, atol=1e-12)
+
+        np.testing.assert_allclose(res.multi_rscv, 0.0, atol=1e-8)
+
+    def test_selects_best_feasible_solution(self):
+        design_space = ds.DesignSpace(
+            [ds.FloatVariable(0.0, 1.0), ds.IntegerVariable(0, 3)]
+        )
+
+        def f(x):
+            return (x[0] - 0.1) ** 2 + x[1]
+
+        def cstr(x):
+            return x[0] - 0.7
+
+        res = mixvar_multistart_minimize(
+            f,
+            design_space,
+            [{"type": "ineq", "fun": cstr}],
+            n_start=8,
+            seed=0,
+            method="COBYLA",
+        )
+
+        feasible = np.array([cstr(x) >= 0.0 for x in res.multi_x])
+        self.assertTrue(np.any(feasible))
+        self.assertGreaterEqual(cstr(res.x), 0.0)
+        self.assertAlmostEqual(res.fun, np.min(res.multi_f[feasible]))
 
 
 if __name__ == "__main__":
