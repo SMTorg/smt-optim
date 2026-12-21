@@ -1,5 +1,28 @@
 import numpy as np
+from scipy import stats
 from scipy.special import logsumexp
+
+
+def init_q_log_ei(state, batch_size: int, n_samples: int = 512, rng=None):
+    """
+    Build the qLogEI function of a batch of shape (batch_size, num_dim).
+
+    The best feasible value and the scenarios are fixed once, so the returned function is
+    deterministic.
+    """
+
+    model = state.obj_models[0]
+    f_min = state.get_best_sample(ctol=0.0, scaled=True).obj[0]
+    z = stats.norm.ppf(
+        stats.qmc.LatinHypercube(d=batch_size, rng=rng).random(n_samples)
+    )
+
+    def acq(batch: np.ndarray) -> float:
+        return q_log_ei(
+            model.predict_values(batch), model.predict_covariances(batch), f_min, z
+        )
+
+    return acq
 
 
 def q_log_ei(

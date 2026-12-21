@@ -6,6 +6,9 @@ from smt_optim.core import State
 AcqFunc = Callable[[np.ndarray], np.ndarray]  # (n, d) -> (n, 1), higher is better
 AcqInit = Callable[[State], AcqFunc]
 
+BatchAcqFunc = Callable[[np.ndarray], float]  # (n, d) -> float, higher is better
+BatchAcqInit = Callable[[State, int], BatchAcqFunc]
+
 
 def legacy_acq_init(acq_func: Callable) -> AcqInit:
     def init(state: State) -> AcqFunc:

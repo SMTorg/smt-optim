@@ -6,7 +6,7 @@ from smt_optim.core import ObjectiveConfig, Problem
 from smt_optim.core.state import State
 from smt_optim.surrogate_models.smt import SmtAutoModel
 from smt_optim.acquisition_functions import log_ei, q_log_ei
-from smt_optim.acquisition_strategies import qLogEI
+from smt_optim.acquisition_strategies import qSEGO
 
 
 def normal_samples(batch_size, n_samples=2**14, seed=0):
@@ -117,25 +117,25 @@ def build_state(num_obj=1, num_fidelity=1, model=None):
     return state
 
 
-class TestQLogEIValidateConfig(unittest.TestCase):
+class TestQSEGOValidateConfig(unittest.TestCase):
     def test_valid_config(self):
         state = build_state(model=DummyModel())
-        qLogEI(state).validate_config(state)
+        qSEGO(state).validate_config(state)
 
     def test_multi_objective(self):
         state = build_state(num_obj=2, model=DummyModel())
         with self.assertRaisesRegex(Exception, "Multi-objective"):
-            qLogEI(state).validate_config(state)
+            qSEGO(state).validate_config(state)
 
     def test_multi_fidelity(self):
         state = build_state(num_fidelity=2, model=DummyModel())
         with self.assertRaisesRegex(Exception, "Multi-fidelity"):
-            qLogEI(state).validate_config(state)
+            qSEGO(state).validate_config(state)
 
     def test_missing_covariances(self):
         state = build_state(model=DummyModelNoCovariances())
         with self.assertRaises(TypeError):
-            qLogEI(state).validate_config(state)
+            qSEGO(state).validate_config(state)
 
 
 if __name__ == "__main__":

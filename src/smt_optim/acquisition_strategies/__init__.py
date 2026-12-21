@@ -6,7 +6,7 @@ from .vfpi import VFPI
 from .mosego import MOSEGO
 from .bisego import BiSEGO
 from .qpgp import qPGP
-from .qlogei import qLogEI
+from .qsego import qSEGO, qLogEI
 
 __all__ = [
     "AcquisitionStrategy",
@@ -15,6 +15,7 @@ __all__ = [
     "MOSEGO",
     "BiSEGO",
     "qPGP",
+    "qSEGO",
     "qLogEI",
 ]
 

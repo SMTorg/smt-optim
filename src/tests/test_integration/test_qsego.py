@@ -7,7 +7,7 @@ from smt_optim.core import ObjectiveConfig, DriverConfig, Driver
 
 from smt_optim.surrogate_models.smt import SmtAutoModel
 
-from smt_optim.acquisition_strategies import qLogEI
+from smt_optim.acquisition_strategies import qSEGO
 
 
 def branin(x: np.ndarray) -> float:
@@ -34,7 +34,7 @@ XT_INIT = np.array(
 )
 
 
-class TestqLogEI(unittest.TestCase):
+class TestqSEGO(unittest.TestCase):
     def run_driver(self, batch_size, max_iter, seed=42):
         obj_config = ObjectiveConfig(objective=[branin], surrogate=SmtAutoModel)
 
@@ -46,7 +46,7 @@ class TestqLogEI(unittest.TestCase):
         driver = Driver(
             problem=problem,
             config=DriverConfig(max_iter=max_iter, xt_init=[XT_INIT.copy()], seed=seed),
-            strategy=qLogEI,
+            strategy=qSEGO,
             strategy_kwargs=dict(
                 batch_size=batch_size,
                 n_samples=64,
