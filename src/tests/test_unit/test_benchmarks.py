@@ -1,6 +1,5 @@
 import copy
 import unittest
-import warnings
 
 import numpy as np
 import scipy.stats as stats
@@ -293,15 +292,9 @@ class TestBenchmarkProblems(unittest.TestCase):
 
         self.assertEqual(list_problems(num_obj=None, tags=["no_such_tag"]), [])
 
-    def test_list_problems_deprecated_n_matches_num_dim(self):
-        with self.assertWarns(DeprecationWarning):
-            old = list_problems(n=[2, 2], tags=["sfu"])
-
-        with warnings.catch_warnings():
-            warnings.simplefilter("error")
-            new = list_problems(num_dim=[2, 2], tags=["sfu"])
-
-        self.assertEqual([p.name for p in old], [p.name for p in new])
+    def test_list_problems_removed_n_argument(self):
+        with self.assertRaises(TypeError):
+            list_problems(n=[2, 2])
 
 
 if __name__ == "__main__":

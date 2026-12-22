@@ -68,22 +68,12 @@ def list_problems(
     num_cstr: list[int] | None = None,
     num_fidelity: list[int] | None = None,
     tags: list[str] | None = None,
-    n: list[int] | None = None,
 ) -> list[BenchmarkProblem]:
     """
     Retrieves all benchmark problems matching the specified filtering criteria.
 
     Parameters
     ----------
-    n : list[int], optional
-        Deprecated alias for ``num_dim``.
-        A two-element list ``[min_num_dim, max_num_dim]`` specifying
-        the inclusive range for the number of design variables.
-
-        .. warning::
-            ``n`` is deprecated and will be removed in a future release.
-            Use ``num_dim`` instead.
-
     num_obj : list[int], optional
         A two-element list ``[min_num_obj, max_num_obj]`` specifying
         the inclusive range for the number of objectives.
@@ -132,14 +122,6 @@ def list_problems(
     """
 
     results = []
-
-    if n is not None:
-        warnings.warn(
-            "`n` is deprecated and will be removed in a future release. Use `num_dim` instead.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        num_dim = n
 
     for prob in available.values():
         try:
