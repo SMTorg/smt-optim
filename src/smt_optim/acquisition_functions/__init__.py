@@ -15,7 +15,13 @@ from .ehvi import init_ehvi_2o
 from .mpi import init_mpi
 from .composite_expected_improvement import init_bi_obj_composite_ei
 from .bi_acquisition import init_bi_acquisition, negate
-from .q_log_expected_improvement import q_log_ei, init_q_log_ei
+from .q_log_expected_improvement import (
+    q_log_ei,
+    q_expected_improvement,
+    mc_batch_acq_init,
+    init_q_log_ei,
+    init_q_ei,
+)
 
 __all__ = [
     "AcqFunc",
@@ -39,5 +45,8 @@ __all__ = [
     "init_mean",
     "init_ivr",
     "q_log_ei",
+    "q_expected_improvement",
+    "mc_batch_acq_init",
     "init_q_log_ei",
+    "init_q_ei",
 ]

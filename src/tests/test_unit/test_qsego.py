@@ -5,7 +5,12 @@ from scipy import stats
 from smt_optim.core import ObjectiveConfig, Problem
 from smt_optim.core.state import State
 from smt_optim.surrogate_models.smt import SmtAutoModel
-from smt_optim.acquisition_functions import log_ei, q_log_ei
+from smt_optim.acquisition_functions import (
+    expected_improvement,
+    log_ei,
+    q_expected_improvement,
+    q_log_ei,
+)
 from smt_optim.acquisition_strategies import qSEGO
 
 
@@ -83,6 +88,79 @@ class TestQLogExpectedImprovement(unittest.TestCase):
         # the value stays finite and can still rank the batches
         self.assertTrue(np.isfinite(far))
         self.assertGreater(far, farther)
+
+
+class TestQExpectedImprovement(unittest.TestCase):
+    def test_q_expected_improvement(self):
+
+        mu = np.array([[1.0], [1.0]])
+        cov = np.array([[1.0, 0.2], [0.2, 1.0]])
+        f_min = 0.5
+        z = normal_samples(2)
+
+        value = q_expected_improvement(mu, cov, f_min, z)
+
+        # test output type
+        self.assertIsInstance(value, float)
+
+        # test that the same samples give the same value
+        self.assertEqual(value, q_expected_improvement(mu, cov, f_min, z))
+
+    def test_q_expected_improvement_corresponds_to_expected_improvement(self):
+
+        mu = np.array([[1.0]])
+        cov = np.array([[1.0]])
+        f_min = 0.5
+        single = q_expected_improvement(mu, cov, f_min, normal_samples(1))
+
+        # with one point, qEI corresponds to EI
+        self.assertAlmostEqual(
+            single, expected_improvement(1.0, 1.0, f_min), delta=1e-3
+        )
+
+        # two identical points are worth one point
+        mu = np.array([[1.0], [1.0]])
+        cov = np.array([[1.0, 1.0], [1.0, 1.0]])
+        self.assertAlmostEqual(
+            q_expected_improvement(mu, cov, f_min, normal_samples(2)),
+            single,
+            delta=0.01,
+        )
+
+    def test_q_expected_improvement_no_uncertainty(self):
+
+        mu = np.array([[-1.5], [-0.5]])
+        cov = np.zeros((2, 2))
+        f_min = 0.5
+
+        # the best point improves on f_min by 2
+        value = q_expected_improvement(mu, cov, f_min, normal_samples(2))
+        self.assertAlmostEqual(value, 2.0, delta=1e-3)
+
+    def test_q_expected_improvement_correlation(self):
+
+        mu = np.array([[1.0], [1.0]])
+        f_min = 0.5
+        z = normal_samples(2)
+
+        correlated = np.array([[1.0, 0.9], [0.9, 1.0]])
+        uncorrelated = np.array([[1.0, 0.0], [0.0, 1.0]])
+
+        # less correlated points have a higher value
+        self.assertGreater(
+            q_expected_improvement(mu, uncorrelated, f_min, z),
+            q_expected_improvement(mu, correlated, f_min, z),
+        )
+
+    def test_q_expected_improvement_no_improvement(self):
+
+        cov = np.zeros((2, 2))
+        f_min = 0.5
+        z = normal_samples(2)
+
+        # no scenario improves, so the value is exactly zero (no gradient signal)
+        value = q_expected_improvement(np.array([[100.0], [100.0]]), cov, f_min, z)
+        self.assertEqual(value, 0.0)
 
 
 class DummyModel:

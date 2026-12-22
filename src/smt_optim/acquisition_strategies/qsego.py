@@ -30,12 +30,13 @@ class qSEGO(SEGO):
     Other Parameters
     ----------------
     acq_init: BatchAcqInit, optional
-        Initializer `acq_init(state, batch_size)` returning a function of a batch of shape
-        (batch_size, num_dim) that gives the value to maximize. Default builds qLogEI.
+        Initializer `acq_init(state, batch_size, n_samples, rng)` returning a function of a batch
+        of shape (batch_size, num_dim) that gives the value to maximize. Default is
+        `init_q_log_ei`; `init_q_ei` is also available.
     batch_size: int, optional
         Number of infill points per iteration. Default is 3.
     n_samples: int, optional
-        Number of scenarios of the default qLogEI. Default is 512.
+        Number of scenarios passed to `acq_init`. Default is 512.
     n_start: int, optional
         Number of multistart initializations for the inner optimizer. Default is 20.
     sp_method: str, optional
@@ -67,9 +68,10 @@ class qSEGO(SEGO):
         self.n_samples = n_samples
 
         if acq_init is None:
-            acq_init = partial(
-                init_q_log_ei, n_samples=n_samples, rng=np.random.default_rng(seed)
-            )
+            acq_init = init_q_log_ei
+
+        # the initializer receives the scenario count and a seeded generator
+        acq_init = partial(acq_init, n_samples=n_samples, rng=np.random.default_rng(seed))
 
         if sp_method is None:
             sp_method = "SLSQP" if state.problem.num_cstr > 0 else "L-BFGS-B"

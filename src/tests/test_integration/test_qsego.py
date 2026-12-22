@@ -7,6 +7,7 @@ from smt_optim.core import ObjectiveConfig, DriverConfig, Driver
 
 from smt_optim.surrogate_models.smt import SmtAutoModel
 
+from smt_optim.acquisition_functions import init_q_ei
 from smt_optim.acquisition_strategies import qSEGO
 
 
@@ -35,6 +36,8 @@ XT_INIT = np.array(
 
 
 class TestqSEGO(unittest.TestCase):
+    acq_init = None
+
     def run_driver(self, batch_size, max_iter, seed=42):
         obj_config = ObjectiveConfig(objective=[branin], surrogate=SmtAutoModel)
 
@@ -48,6 +51,7 @@ class TestqSEGO(unittest.TestCase):
             config=DriverConfig(max_iter=max_iter, xt_init=[XT_INIT.copy()], seed=seed),
             strategy=qSEGO,
             strategy_kwargs=dict(
+                acq_init=self.acq_init,
                 batch_size=batch_size,
                 n_samples=64,
                 n_start=2,
@@ -101,6 +105,11 @@ class TestqSEGO(unittest.TestCase):
 
         # global minimum of Branin: 0.398
         self.assertLessEqual(f_min, 1.0)
+
+
+class TestqSEGOExpectedImprovement(TestqSEGO):
+    # reruns every test of TestqSEGO with qEI instead of qLogEI
+    acq_init = staticmethod(init_q_ei)
 
 
 if __name__ == "__main__":
