@@ -48,7 +48,9 @@ class TestBenchmarkProblems(unittest.TestCase):
                 self.assertEqual(key, prob.__class__.__name__)
 
         names = [prob.name for prob in available.values()]
-        self.assertEqual(len(names), len(set(names)), msg="problem names must be unique")
+        self.assertEqual(
+            len(names), len(set(names)), msg="problem names must be unique"
+        )
 
     def test_attributes_are_implemented(self):
         for key, prob in available.items():
