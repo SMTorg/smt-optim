@@ -323,7 +323,7 @@ class TestHierarchicalDesignSpaceHelpers(unittest.TestCase):
             self.assertLess(res.fun, 0.25)
 
     def test_unsupported_hierarchical_models_and_strategies(self):
-        from smt_optim.acquisition_strategies import VFPI
+        from smt_optim.acquisition_strategies import BiSEGO, VFPI
         from smt_optim.surrogate_models.smt import SmtGPX, SmtMFCK
 
         space = _make_core_hierarchical_ds()
@@ -342,9 +342,56 @@ class TestHierarchicalDesignSpaceHelpers(unittest.TestCase):
         with self.assertRaises(ValueError):
             VFPI(state)
 
+        bi_prob = Problem(
+            obj_configs=[
+                ObjectiveConfig(objective=[lambda x: 0.0], surrogate=SmtAutoModel),
+                ObjectiveConfig(objective=[lambda x: 0.0], surrogate=SmtAutoModel),
+            ],
+            design_space=space,
+        )
+        with self.assertRaises(ValueError):
+            BiSEGO(State(bi_prob))
+
         model = SmtAutoModel(design_space=space)
         with self.assertRaises(NotImplementedError):
             model.predict_covariances(np.array([[0.0, 0.5, 0.5, 0.0]]))
+
+    @unittest.skipUnless(HAS_DS_EXT, "smt_design_space_ext not installed")
+    def test_adsg_ext_helpers_and_reproducibility(self):
+        import smt_design_space_ext as ds_ext
+
+        if not ds_ext.HAS_ADSG:
+            self.skipTest("adsg_core not installed")
+
+        space = ds_ext.AdsgDesignSpaceImpl(
+            design_variables=[
+                ds_ext.CategoricalVariable(["ASGD", "Adam"]),
+                ds_ext.OrdinalVariable([25, 30, 35, 40, 45]),
+                ds_ext.FloatVariable(0.0, 1.0),
+                ds_ext.FloatVariable(0.0, 10.0),
+            ],
+            seed=0,
+        )
+        space.declare_decreed_var(2, 0, ["ASGD"])
+        space.declare_decreed_var(3, 0, ["Adam"])
+        space.add_value_constraint(0, ["ASGD"], 1, [40, 45])
+
+        self.assertTrue(is_design_space(space))
+        self.assertTrue(has_hierarchy(space))
+
+        x1 = sample_hierarchical(space, 10, seed=5)
+        x2 = sample_hierarchical(space, 10, seed=5)
+        np.testing.assert_array_equal(x1, x2)
+        for row in x1:
+            if row[0] == 0:
+                self.assertNotIn(row[1], (3, 4))
+
+        # ASGD (0) with forbidden units index 4 ("45") and inactive var 3
+        x_bad = np.array([[0.0, 4.0, 0.4, 9.0]])
+        x_corr, ia = correct_design_points(space, x_bad)
+        self.assertTrue(ia[0, 2])
+        self.assertFalse(ia[0, 3])
+        self.assertNotIn(x_corr[0, 1], (3.0, 4.0))
 
     @unittest.skipUnless(HAS_DS_EXT, "smt_design_space_ext not installed")
     def test_batch_strategies_reject_pure_float_hierarchical_space(self):

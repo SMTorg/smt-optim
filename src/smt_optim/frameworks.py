@@ -18,7 +18,7 @@ from smt_optim.utils.design_space import is_design_space
 
 def minimize(
     objective: list[Callable],
-    design_space: ds.DesignSpace | np.ndarray,
+    design_space: ds.BaseDesignSpace | np.ndarray,
     method: str | None = None,
     costs: list = [1],
     max_iter: int = 100,

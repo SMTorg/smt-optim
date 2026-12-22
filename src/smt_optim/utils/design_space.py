@@ -99,11 +99,14 @@ def get_order_constraints(
 
     from ConfigSpace import ForbiddenLessThanRelation
 
+    hp_to_idx = {name: idx for idx, name in enumerate(design_space._cs.keys())}
     constraints: list[dict] = []
     for clause in design_space._cs.forbidden_clauses:
         if isinstance(clause, ForbiddenLessThanRelation):
-            i_left = int(clause.left.name[1:])
-            i_right = int(clause.right.name[1:])
+            i_left = hp_to_idx.get(clause.left.name)
+            i_right = hp_to_idx.get(clause.right.name)
+            if i_left is None or i_right is None:
+                continue
 
             def _ineq(x, il=i_left, ir=i_right, s=x_step, f=x_factor):
                 return float((x[il] * f[il] + s[il]) - (x[ir] * f[ir] + s[ir]))
