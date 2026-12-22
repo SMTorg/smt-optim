@@ -21,6 +21,13 @@ def get_objectives(prob):
     return [prob.objective] if prob.num_obj == 1 else list(prob.objective)
 
 
+def iter_callables(prob):
+    """Every objective and constraint callable, at every fidelity level."""
+    constraints = prob.constraints if prob.num_cstr > 0 else []
+    for funcs in get_objectives(prob) + list(constraints):
+        yield from [funcs] if prob.num_fidelity == 1 else funcs
+
+
 def sample_doe(prob, num_sample=NUM_SAMPLE):
     if prob.bounds is not None:
         sampler = stats.qmc.LatinHypercube(d=prob.num_dim, seed=0)
@@ -138,6 +145,51 @@ class TestBenchmarkProblems(unittest.TestCase):
                     self.assertTrue(
                         np.all(np.isfinite(val)), msg=f"fidelity {lvl}: {val}"
                     )
+
+    def test_wrong_input_dimension_raises(self):
+        for key, prob in available.items():
+            with self.subTest(problem=key):
+                for func in iter_callables(prob):
+                    for bad in [
+                        np.zeros(prob.num_dim + 1),
+                        np.zeros(max(prob.num_dim - 1, 0)),
+                        np.zeros((2, prob.num_dim + 1)),
+                        np.zeros((2, 2, prob.num_dim)),
+                        np.float64(0.5),
+                    ]:
+                        with self.assertRaises(ValueError):
+                            func(bad)
+
+    def test_2d_input_only_accepted_with_batch_tag(self):
+        for key, prob in available.items():
+            with self.subTest(problem=key):
+                doe = sample_doe(prob, num_sample=4)
+
+                for func in iter_callables(prob):
+                    if "batch" not in prob.tags:
+                        with self.assertRaises(ValueError):
+                            func(doe)
+                        continue
+
+                    batch = np.asarray(func(doe))
+                    self.assertIn(batch.shape, [(4,), (4, 1)])
+                    rows = np.array([np.asarray(func(x)).item() for x in doe])
+                    np.testing.assert_allclose(batch.ravel(), rows)
+
+    def test_input_dimension_check_follows_set_dim(self):
+        for key, prob in available.items():
+            if "n_variable" not in prob.tags:
+                continue
+            with self.subTest(problem=key):
+                prob = copy.deepcopy(prob)
+                old_dim = prob.num_dim
+                prob.set_dim(old_dim + 2)
+
+                for func in iter_callables(prob):
+                    with self.assertRaises(ValueError):
+                        func(np.full(old_dim, 0.5))
+
+                self._check_evaluations(prob)
 
     def test_set_dim_for_n_variable_problems(self):
         n_variable = [p for p in available.values() if "n_variable" in p.tags]

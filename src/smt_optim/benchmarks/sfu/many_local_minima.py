@@ -179,6 +179,7 @@ class GramacyLee(BenchmarkProblem):
 
         self.tags = [
             "sfu",
+            "batch",
         ]
 
     def objective(self, x):

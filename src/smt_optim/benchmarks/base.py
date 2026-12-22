@@ -1,9 +1,45 @@
+import functools
 from abc import ABC
 from typing import Callable
 
 import numpy as np
 
 from pymoo.core.problem import Problem as PymooProblem
+
+
+class _DimChecked:
+    """Callable validating the input shape against ``problem.num_dim``.
+
+    A 1-D input of shape ``(num_dim,)`` is always accepted. A 2-D input of shape
+    ``(n, num_dim)`` is accepted only if the problem has the ``batch`` tag.
+    """
+
+    def __init__(self, problem, func):
+        self.problem = problem
+        self.func = func
+
+    def __call__(self, x, *args, **kwargs):
+        prob = self.problem
+        x_arr = np.asarray(x)
+
+        max_ndim = 2 if "batch" in prob.tags else 1
+        if x_arr.ndim not in range(1, max_ndim + 1) or x_arr.shape[-1] != prob.num_dim:
+            expected = f"({prob.num_dim},)"
+            if max_ndim == 2:
+                expected += f" or (n, {prob.num_dim})"
+            raise ValueError(
+                f"{prob.name}: expected input of shape {expected}, got {x_arr.shape}."
+            )
+
+        return self.func(x, *args, **kwargs)
+
+
+def _wrap_callables(problem, obj):
+    if obj is None:
+        return None
+    if isinstance(obj, (list, tuple)):
+        return [_wrap_callables(problem, o) for o in obj]
+    return _DimChecked(problem, obj)
 
 
 class BenchmarkProblem(ABC):
@@ -18,6 +54,29 @@ class BenchmarkProblem(ABC):
     constraints: list = None
 
     tags: list = None
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+
+        if "__init__" not in cls.__dict__:
+            return
+
+        init = cls.__init__
+
+        @functools.wraps(init)
+        def init_and_wrap(self, *args, **kw):
+            self._init_depth = getattr(self, "_init_depth", 0) + 1
+            try:
+                init(self, *args, **kw)
+            finally:
+                self._init_depth -= 1
+
+            # only the outermost __init__ wraps (subclasses call their parent's)
+            if self._init_depth == 0:
+                self.objective = _wrap_callables(self, self.objective)
+                self.constraints = _wrap_callables(self, self.constraints)
+
+        cls.__init__ = init_and_wrap
 
     def __init__(self):
         if self.name is None:
