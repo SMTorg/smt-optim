@@ -175,10 +175,12 @@ class DriverConfig:
 
     Attributes
     ----------
-    max_iter: int
-        Maximum number of iteration
+    max_iter: int or None, default=None
+        Maximum number of iteration. If None, the number of iterations is not limited and
+        `max_budget` must be given.
     max_budget: float, default=inf
-        Maximum budget before termination of the optimization process
+        Maximum budget before termination of the optimization process. If `max_iter` is also
+        given, the optimization stops at the first limit reached.
     max_time: float, default=inf
         Maximum time before termination of the optimization process
     nt_init: int
@@ -372,7 +374,17 @@ class Driver:
         -------
         State:
             The updated optimization state after completing the optimization process.
+
+        Raises
+        ------
+        ValueError
+            If neither `max_iter` nor `max_budget` is given.
         """
+        if self.config.max_iter is None and np.isinf(self.config.max_budget):
+            raise ValueError(
+                "No stopping criterion was given: set max_iter or max_budget."
+            )
+
         self.start_optim()
 
         # loop - check stop criteria
