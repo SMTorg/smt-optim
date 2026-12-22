@@ -37,7 +37,7 @@ SMT-optim is designed for multi-fidelity optimization with hierarchical fidelity
 
 ### Focus on mixed-variable and hierarchical design spaces
 
-SMT-optim supports continuous, integer, ordinal, and categorical variables, as well as hierarchical (conditionally active / decreed) variables and value constraints through SMT's `DesignSpace` and `smt-design-space-ext` (`ConfigSpaceDesignSpaceImpl` and `AdsgDesignSpaceImpl`). It relies on SMT's hierarchical Kriging/MFK kernels (`ALG_KERNEL`, `ARC_KERNEL`) with explicit `is_acting` masks while keeping all evaluated points valid.
+SMT-optim supports continuous, integer, ordinal, and categorical variables, as well as hierarchical (conditionally active / decreed) variables and value constraints through SMT's `DesignSpace` and `smt-design-space-ext` (`ConfigSpaceDesignSpaceImpl` and `AdsgDesignSpaceImpl`). It relies on SMT's hierarchical Kriging/MFK kernels (`ALG_KERNEL`, `ARC_KERNEL`) with explicit `is_acting` masks while keeping all evaluated points valid. Hierarchical design spaces are supported by `SEGO` / `MFSEGO` and `MOSEGO` with `SmtAutoModel` (see [`examples/hierarchical.ipynb`](examples/hierarchical.ipynb)); `VFPI`, `BiSEGO`, `qLogEI`, `qPGP`, `SmtGPX`, and `SmtMFCK` currently target non-hierarchical spaces.
 
 ### Focus on multi-objective
 
@@ -133,7 +133,7 @@ Step-by-step tutorials are available in the documentation:
 - [Multi-fidelity optimization](https://smtorg.github.io/smt-optim/getting_started/multifidelity_optim.html)
 - [Mixed variable optimization](https://smtorg.github.io/smt-optim/getting_started/mixed_var_optim.html)
 
-More advanced notebooks (EGO, SEGO, MFSEGO, VF-PI, multi-objective, IMSE, benchmark problems, logging and post-processing) are in the [`examples/`](examples/) folder and in the *Advanced features* section of the documentation.
+More advanced notebooks (EGO, SEGO, MFSEGO, VF-PI, hierarchical, multi-objective, batch optimization, IMSE, benchmark problems, logging and post-processing) are in the [`examples/`](examples/) folder and in the *Advanced features* section of the documentation.
 
 ## Package structure
 
