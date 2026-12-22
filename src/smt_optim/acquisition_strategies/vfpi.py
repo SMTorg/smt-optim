@@ -11,6 +11,7 @@ from smt_optim.core.state import State
 
 
 from smt_optim.subsolvers import multistart_minimize
+from smt_optim.utils.design_space import has_hierarchy
 
 
 class VFPI(AcquisitionStrategy):
@@ -25,11 +26,14 @@ class VFPI(AcquisitionStrategy):
         if kwargs:
             raise TypeError(f"Unexpected keyword arguments: {list(kwargs.keys())}")
 
-        if state and self.n_start is None:
-            self.n_start = 20  # * state.problem.num_dim
+        if state is not None:
+            self.validate_config(state)
+            if self.n_start is None:
+                self.n_start = 20  # * state.problem.num_dim
 
     def validate_config(self, acq_context: State) -> None:
-        pass
+        if has_hierarchy(acq_context.problem.design_space):
+            raise ValueError("VFPI does not support hierarchical design spaces.")
 
     def get_infill(self, state: State) -> list[np.ndarray]:
 

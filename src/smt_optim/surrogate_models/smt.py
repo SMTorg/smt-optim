@@ -268,6 +268,10 @@ class SmtAutoModel(Surrogate):
         return self.model.predict_variances(x_eval)
 
     def predict_covariances(self, x_pred: np.ndarray) -> np.ndarray:
+        if self._is_hierarchical:
+            raise NotImplementedError(
+                "predict_covariances is not supported for hierarchical surrogate models."
+            )
         x_eval, _ = self._prepare_inputs(x_pred, correct=False)
         cov_pred = covariance_matrix(self.model, x_eval)
         return cov_pred
@@ -288,6 +292,9 @@ class SmtGPX(Surrogate):
         super().__init__()
         self.model = None
         self.train_counter = 0
+
+        if has_hierarchy(kwargs.get("design_space")):
+            raise ValueError("SmtGPX does not support hierarchical design spaces.")
 
         # self.ds = kwargs.pop("design_space", None)
         # self.mix_kernel = kwargs.pop("mix_kernel", MixIntKernelType.CONT_RELAX)
@@ -449,6 +456,9 @@ class SmtMFCK(Surrogate):
         super().__init__()
         self.model = None
         self.train_counter = 0
+
+        if has_hierarchy(kwargs.get("design_space")):
+            raise ValueError("SmtMFCK does not support hierarchical design spaces.")
 
     def train(self, xt: list, yt: list, **kwargs):
 

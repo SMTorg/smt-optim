@@ -1,5 +1,7 @@
 import copy
+import warnings
 
+import numpy as np
 from smt.applications import NestedLHS
 from smt.sampling_methods import LHS
 
@@ -93,11 +95,21 @@ def generate_initial_design(state: State, evaluator, config) -> None:
     else:
         infill = copy.deepcopy(config.xt_init)
         if hierarchical:
-            infill = [
-                correct_design_points(design_space, lvl_x)[0]
-                if lvl_x is not None
-                else None
-                for lvl_x in infill
-            ]
+            corrected_infill = []
+            warned = False
+            for lvl_x in infill:
+                if lvl_x is None:
+                    corrected_infill.append(None)
+                    continue
+                lvl_corr, _ = correct_design_points(design_space, lvl_x)
+                if not warned and not np.allclose(
+                    np.atleast_2d(lvl_x), lvl_corr, atol=1e-10
+                ):
+                    warnings.warn(
+                        "Initial DoE points did not respect the design space and were corrected."
+                    )
+                    warned = True
+                corrected_infill.append(lvl_corr)
+            infill = corrected_infill
 
     evaluator.sample_func(infill, state)

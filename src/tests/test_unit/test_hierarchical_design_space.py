@@ -177,12 +177,13 @@ class TestHierarchicalDesignSpaceHelpers(unittest.TestCase):
         self.assertEqual(ev_mf.received[1].shape, (4, 4))
         np.testing.assert_array_equal(ev_mf.received[0][:4], ev_mf.received[1])
 
-        # User-provided invalid xt_init is corrected
+        # User-provided invalid xt_init is corrected with a warning
         bad_init = [np.array([[0.0, 3.0, 4.5, 1.0], [1.0, 9.0, -2.0, 0.0]])]
         ev_corr = _RecordingEvaluator()
-        generate_initial_design(
-            state_mono, ev_corr, _SimpleConfig(xt_init=bad_init, seed=0)
-        )
+        with self.assertWarns(UserWarning):
+            generate_initial_design(
+                state_mono, ev_corr, _SimpleConfig(xt_init=bad_init, seed=0)
+            )
         expected, _ = correct_design_points(space, bad_init[0])
         np.testing.assert_allclose(ev_corr.received[0], expected)
 
@@ -287,6 +288,63 @@ class TestHierarchicalDesignSpaceHelpers(unittest.TestCase):
         np.testing.assert_array_equal(
             ia_valid, np.array([[True, False, True, True, True]])
         )
+
+    def test_mixvar_multistart_active_equality_constraint_tolerance(self):
+        # Regression test: an optimal point on an active equality constraint
+        # (violation <= sqrt(tol)) must not lose to a worse point with rscv == 0.
+        space = ds.DesignSpace(
+            [ds.FloatVariable(0.0, 1.0), ds.CategoricalVariable(["a", "b"])]
+        )
+
+        def obj(x):
+            return (x[0] - 0.1) ** 2 + (1.0 if x[1] == 1 else 0.0)
+
+        # At x1 == 0, the equality residual is floored at 1e-9 (<= sqrt(tol));
+        # at x1 == 1, it reaches 0.0 at x0 = 0.5 but the objective is +1.0 worse.
+        cstrs = [
+            {
+                "type": "eq",
+                "fun": lambda x: (x[0] - 0.5) ** 2 + (1e-9 if x[1] == 0 else 0.0),
+            }
+        ]
+
+        for method in ("Cobyla", "SLSQP"):
+            res = mixvar_multistart_minimize(
+                obj,
+                design_space=space,
+                constraints=cstrs,
+                n_start=10,
+                n_large=60,
+                method=method,
+                seed=42,
+            )
+            self.assertEqual(int(res.x[1]), 0)
+            self.assertAlmostEqual(res.x[0], 0.5, places=2)
+            self.assertLess(res.fun, 0.25)
+
+    def test_unsupported_hierarchical_models_and_strategies(self):
+        from smt_optim.acquisition_strategies import VFPI
+        from smt_optim.surrogate_models.smt import SmtGPX, SmtMFCK
+
+        space = _make_core_hierarchical_ds()
+        with self.assertRaises(ValueError):
+            SmtGPX(design_space=space)
+        with self.assertRaises(ValueError):
+            SmtMFCK(design_space=space)
+
+        prob = Problem(
+            obj_configs=[
+                ObjectiveConfig(objective=[lambda x: 0.0], surrogate=SmtAutoModel)
+            ],
+            design_space=space,
+        )
+        state = State(prob)
+        with self.assertRaises(ValueError):
+            VFPI(state)
+
+        model = SmtAutoModel(design_space=space)
+        with self.assertRaises(NotImplementedError):
+            model.predict_covariances(np.array([[0.0, 0.5, 0.5, 0.0]]))
 
     @unittest.skipUnless(HAS_DS_EXT, "smt_design_space_ext not installed")
     def test_batch_strategies_reject_pure_float_hierarchical_space(self):

@@ -259,7 +259,8 @@ def mixvar_multistart_minimize(
             multi_rscv[idx] = _eval_rscv(x_cand, constraints)
             multi_sp_res.append(res)
 
-    best_idx = np.lexsort((multi_f, multi_rscv))[0]
+    feas_rscv = np.where(multi_rscv <= np.sqrt(tol), 0.0, multi_rscv)
+    best_idx = np.lexsort((multi_f, feas_rscv))[0]
 
     res = MultistartResult(
         x=multi_x[best_idx, :],
