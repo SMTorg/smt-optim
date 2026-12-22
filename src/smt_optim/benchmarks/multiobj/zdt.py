@@ -24,7 +24,7 @@ class ZDT1(BenchmarkProblem):
 
         self.name: str = "ZDT1"
 
-        self.num_dim: int | str = "variable"
+        self.num_dim: int = 2
         self.num_obj: int = 2
         self.num_cstr: int = 0
         self.num_fidelity = 1
@@ -37,6 +37,7 @@ class ZDT1(BenchmarkProblem):
 
         self.bounds = np.array(
             [
+                [0, 1],
                 [0, 1],
             ]
         )
@@ -70,7 +71,7 @@ class ZDT2(BenchmarkProblem):
 
         self.name: str = "ZDT2"
 
-        self.num_dim: int | str = "variable"
+        self.num_dim: int = 2
         self.num_obj: int = 2
         self.num_cstr: int = 0
         self.num_fidelity = 1
@@ -83,6 +84,7 @@ class ZDT2(BenchmarkProblem):
 
         self.bounds = np.array(
             [
+                [0, 1],
                 [0, 1],
             ]
         )
@@ -116,7 +118,7 @@ class ZDT3(BenchmarkProblem):
 
         self.name: str = "ZDT3"
 
-        self.num_dim: int | str = "variable"
+        self.num_dim: int = 2
         self.num_obj: int = 2
         self.num_cstr: int = 0
         self.num_fidelity = 1
@@ -129,6 +131,7 @@ class ZDT3(BenchmarkProblem):
 
         self.bounds = np.array(
             [
+                [0, 1],
                 [0, 1],
             ]
         )
@@ -162,7 +165,7 @@ class ZDT4(BenchmarkProblem):
 
         self.name: str = "ZDT4"
 
-        self.num_dim: int | str = "variable"
+        self.num_dim: int = 2
         self.num_obj: int = 2
         self.num_cstr: int = 0
         self.num_fidelity = 1
@@ -176,7 +179,8 @@ class ZDT4(BenchmarkProblem):
         # custom set_dim class method
         self.bounds = np.array(
             [
-                [np.nan, np.nan],
+                [0, 1],
+                [-5, 5],
             ]
         )
 

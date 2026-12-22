@@ -63,12 +63,12 @@ _register_from_module(weldedbeam_variants)
 
 
 def list_problems(
-    n: list[int] = None,
-    num_obj: list[int] = [1, 1],
-    num_dim: list[int] = None,
-    num_cstr: list[int] = None,
-    num_fidelity: list[int] = None,
-    tags: list[str] = None,
+    num_obj: list[int] | None = [1, 1],
+    num_dim: list[int] | None = None,
+    num_cstr: list[int] | None = None,
+    num_fidelity: list[int] | None = None,
+    tags: list[str] | None = None,
+    n: list[int] | None = None,
 ) -> list[BenchmarkProblem]:
     """
     Retrieves all benchmark problems matching the specified filtering criteria.
@@ -143,8 +143,7 @@ def list_problems(
 
     for prob in available.values():
         try:
-            # "variable" dimension problems can be set to any dimension
-            if num_dim is not None and isinstance(prob.num_dim, int):
+            if num_dim is not None:
                 if prob.num_dim < num_dim[0] or prob.num_dim > num_dim[1]:
                     continue
             if num_cstr is not None:
@@ -172,7 +171,7 @@ def list_problems(
     return results
 
 
-def get_problem(name: str) -> BenchmarkProblem:
+def get_problem(name: str) -> BenchmarkProblem | None:
     """
     Retrieves a single BenchmarkProblem object by its unique name.
 
@@ -186,4 +185,9 @@ def get_problem(name: str) -> BenchmarkProblem:
         The retrieved BenchmarkProblem object, or None if no matching problem is found.
     """
     problem = available.get(name)
-    return copy.deepcopy(problem) if problem is not None else None
+    if problem is None:
+        warnings.warn(
+            f"Benchmark problem '{name}' not found.", UserWarning, stacklevel=2
+        )
+        return None
+    return copy.deepcopy(problem)

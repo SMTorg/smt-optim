@@ -21,7 +21,7 @@ class MF_DTLZ5(BenchmarkProblem):
 
         self.name: str = "MF_DTLZ5"
 
-        self.num_dim: int | str = "variable"
+        self.num_dim: int = 2
         self.num_obj: int = 2
         self.num_cstr: int = 1
         self.num_fidelity: int = 2
@@ -34,6 +34,7 @@ class MF_DTLZ5(BenchmarkProblem):
 
         self.bounds = np.array(
             [
+                [0, 1],
                 [0, 1],
             ]
         )
@@ -80,7 +81,7 @@ class MF_ZDT1(ZDT1):
     def __init__(self):
         super().__init__()
         self.name = "MF_ZDT1"
-        self.num_dim = "variable"
+        self.num_dim = 2
         self.num_obj = 2
         self.num_cstr = 0
         self.num_fidelity = 2
@@ -88,6 +89,7 @@ class MF_ZDT1(ZDT1):
 
         self.bounds = np.array(
             [
+                [0, 1],
                 [0, 1],
             ]
         )
@@ -117,7 +119,7 @@ class MF_ZDT2(ZDT2):
     def __init__(self):
         super().__init__()
         self.name = "MF_ZDT2"
-        self.num_dim = "variable"
+        self.num_dim = 2
         self.num_obj = 2
         self.num_cstr = 0
         self.num_fidelity = 2
@@ -125,6 +127,7 @@ class MF_ZDT2(ZDT2):
 
         self.bounds = np.array(
             [
+                [0, 1],
                 [0, 1],
             ]
         )
@@ -155,7 +158,7 @@ class MF_ZDT3(ZDT3):
     def __init__(self):
         super().__init__()
         self.name = "MF_ZDT3"
-        self.num_dim = "variable"
+        self.num_dim = 2
         self.num_obj = 2
         self.num_cstr = 0
         self.num_fidelity = 2
@@ -163,6 +166,7 @@ class MF_ZDT3(ZDT3):
 
         self.bounds = np.array(
             [
+                [0, 1],
                 [0, 1],
             ]
         )

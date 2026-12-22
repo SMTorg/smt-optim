@@ -8,7 +8,7 @@ from pymoo.core.problem import Problem as PymooProblem
 
 class BenchmarkProblem(ABC):
     name: str = None
-    num_dim: int | str = None
+    num_dim: int = None
     num_obj: int = None
     num_cstr: int = None
     num_fidelity: int = None
@@ -22,6 +22,9 @@ class BenchmarkProblem(ABC):
     def __init__(self):
         if self.name is None:
             self.name = self.__class__.__name__
+
+        if self.tags is None:
+            self.tags = []
 
     def __repr__(self):
         return f"<{self.name}: num_dim={self.num_dim}, num_cstr={self.num_cstr}, num_fidelity={self.num_fidelity}>"

@@ -118,8 +118,9 @@ class Perm(BenchmarkProblem):
     def set_dim(self, dim: int):
         if "n_variable" in self.tags:
             self.num_dim = dim
-            self.bounds[:, 0] = -self.num_dim
-            self.bounds[:, 1] = self.num_dim
+            self.bounds = np.tile([-self.num_dim, self.num_dim], (dim, 1))
+        else:
+            raise Exception("Not a variable dimension problem.")
 
     def objective(self, x):
 
@@ -272,8 +273,9 @@ class Trid(BenchmarkProblem):
     def set_dim(self, dim: int):
         if "n_variable" in self.tags:
             self.num_dim = dim
-            self.bounds[:, 0] = -(self.num_dim**2)
-            self.bounds[:, 1] = self.num_dim**2
+            self.bounds = np.tile([-(self.num_dim**2), self.num_dim**2], (dim, 1))
+        else:
+            raise Exception("Not a variable dimension problem.")
 
     def objective(self, x):
         term1 = np.sum((x - 1) ** 2)
