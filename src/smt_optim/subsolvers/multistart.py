@@ -143,7 +143,7 @@ def mixvar_multistart_minimize(
         else:
             scaled_dv.append(dv)
 
-    DesignSpace(scaled_dv)
+    design_space = DesignSpace(scaled_dv)
     cont_bounds = np.array([[0, 1]] * n_cont)
 
     # generate mixvar LHS
@@ -219,12 +219,14 @@ def mixvar_multistart_minimize(
             multi_x[idx, :] = x_ref
             multi_f[idx] = res.fun
 
+            # RSCV of the optimized point (replaces the one of the starting point)
+            multi_rscv[idx] = 0.0
             for c_idx, c_dict in enumerate(constraints):
                 # TODO: add tolerance for RSCV similar to tolerance given to SciPy solver
                 if c_dict["type"] == "ineq":
-                    multi_rscv[idx] += min(0, c_dict["fun"](x_large[idx, :])) ** 2
+                    multi_rscv[idx] += min(0, c_dict["fun"](x_ref)) ** 2
                 else:
-                    multi_rscv[idx] += c_dict["fun"](x_large[idx, :]) ** 2
+                    multi_rscv[idx] += c_dict["fun"](x_ref) ** 2
 
             # if multi_rscv[idx] <= tol:
             #     multi_rscv[idx] = 0.
