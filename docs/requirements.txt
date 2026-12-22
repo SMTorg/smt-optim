@@ -5,3 +5,5 @@ sphinx-book-theme
 myst-parser
 myst-nb
 itables
+ipykernel
+matplotlib
