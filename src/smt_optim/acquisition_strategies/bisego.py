@@ -10,6 +10,7 @@ from smt_optim.acquisition_functions.composite_expected_improvement import (
 from smt_optim.acquisition_strategies import AcquisitionStrategy
 from smt_optim.core.state import State
 from smt_optim.subsolvers import multistart_minimize
+from smt_optim.utils.design_space import has_hierarchy
 
 
 def dominates(p, q):
@@ -183,8 +184,12 @@ class BiSEGO(AcquisitionStrategy):
         self.X = None
         self.W = None
 
+        if state is not None:
+            self.validate_config(state)
+
     def validate_config(self, state):
-        pass
+        if has_hierarchy(state.problem.design_space):
+            raise ValueError("BiSEGO does not support hierarchical design spaces.")
 
     def get_scaled_DoE(self):
         Y = self.state.scaled_dataset.export_as_dict()["obj"]

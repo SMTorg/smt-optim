@@ -7,8 +7,6 @@ from scipy import stats as stats
 from pymoo.algorithms.moo.nsga2 import NSGA2
 from pymoo.optimize import minimize
 
-import smt.design_space as ds
-
 from smt_optim.acquisition_strategies import AcquisitionStrategy
 
 from smt_optim.core.state import State
@@ -23,6 +21,7 @@ from smt_optim.acquisition_strategies.sego import (
     select_fidelity_level,
 )
 
+from smt_optim.utils.design_space import has_hierarchy, has_mixed_vars
 from smt_optim.utils.multi_obj import PymooStateWrapper
 
 
@@ -154,11 +153,9 @@ class MOSEGO(AcquisitionStrategy):
 
         scipy_cstr: list = build_scipy_constraints(state, self.relax_constraints)
 
-        mix_var = False
-        for dv in state.problem.design_space.design_variables:
-            if not isinstance(dv, ds.FloatVariable):
-                mix_var = True
-                break
+        mix_var = has_mixed_vars(state.problem.design_space) or has_hierarchy(
+            state.problem.design_space
+        )
 
         # TODO: merge continuous and mixvar multistart optimization
         if not mix_var:
@@ -205,6 +202,8 @@ class MOSEGO(AcquisitionStrategy):
                 method=self.sp_method,
                 tol=self.sp_tol,
                 seed=self.seed,
+                x_step=state.x_step,
+                x_factor=state.x_factor,
             )
 
         next_x = res.x

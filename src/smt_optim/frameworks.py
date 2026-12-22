@@ -13,11 +13,12 @@ from smt_optim.core import (
 )
 from smt_optim.surrogate_models.smt import SmtAutoModel, SmtGPX, SmtMFCK
 from smt_optim.acquisition_strategies import SEGO, VFPI
+from smt_optim.utils.design_space import is_design_space
 
 
 def minimize(
     objective: list[Callable],
-    design_space: ds.DesignSpace | np.ndarray,
+    design_space: ds.BaseDesignSpace | np.ndarray,
     method: str | None = None,
     costs: list = [1],
     max_iter: int = 100,
@@ -71,7 +72,7 @@ def minimize(
     if method is None:
         strategy = SEGO
 
-        if isinstance(design_space, ds.DesignSpace):
+        if is_design_space(design_space):
             mix_var = True
         else:
             mix_var = False

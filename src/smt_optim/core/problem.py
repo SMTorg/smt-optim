@@ -41,7 +41,7 @@ class Problem:
     def __init__(
         self,
         obj_configs: list,
-        design_space: np.ndarray | ds.DesignSpace,
+        design_space: np.ndarray | ds.BaseDesignSpace,
         cstr_configs: list = [],
         costs: list[float] | None = None,
     ) -> None:

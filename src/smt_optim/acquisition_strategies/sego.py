@@ -5,8 +5,6 @@ import numpy as np
 from scipy import stats as stats
 from scipy.spatial.distance import cdist
 
-import smt.design_space as ds
-
 from smt_optim.acquisition_functions import (
     AcqInit,
     legacy_acq_init,
@@ -19,6 +17,7 @@ from smt_optim.acquisition_strategies import AcquisitionStrategy
 
 from smt_optim.core.state import State
 from smt_optim.subsolvers.multistart import mixvar_multistart_minimize
+from smt_optim.utils.design_space import has_hierarchy, has_mixed_vars
 
 
 from smt_optim.subsolvers import multistart_minimize
@@ -409,11 +408,9 @@ class SEGO(AcquisitionStrategy):
         # scipy constraint wrapper (for scipy, the feasible domain is g >= 0)
         scipy_cstr = self.build_scipy_constraints(state)
 
-        mix_var = False
-        for dv in state.problem.design_space.design_variables:
-            if not isinstance(dv, ds.FloatVariable):
-                mix_var = True
-                break
+        mix_var = has_mixed_vars(state.problem.design_space) or has_hierarchy(
+            state.problem.design_space
+        )
 
         # TODO: merge continuous and mixvar multistart optimization
         if not mix_var:
@@ -443,6 +440,8 @@ class SEGO(AcquisitionStrategy):
                 method=self.sp_method,
                 tol=self.sp_tol,
                 seed=seed,
+                x_step=state.x_step,
+                x_factor=state.x_factor,
             )
 
         # next infill location, shape (1, num_dim)
@@ -576,6 +575,9 @@ def compute_sigma2_red(x_pred: np.ndarray, surrogate, method=None) -> np.ndarray
 
     # np.ndarray(num_points, num_levels), list[np.ndarray(num_points)]
     # s2, rho2 = surrogate.model.predict_variances_all_levels(x_pred)
+    if getattr(surrogate, "_is_hierarchical", False):
+        x_pred, _ = surrogate._prepare_inputs(x_pred)
+
     s2, rho2 = corrected_predict_variances_all_levels(
         x_pred, surrogate.model, method=method
     )

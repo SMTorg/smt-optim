@@ -39,9 +39,9 @@ SMT-optim supports both equality and inequality blackbox constraints. For each c
 
 SMT-optim is designed for multi-fidelity optimization with hierarchical fidelity levels to reduce computational cost. The MFSEGO acquisition strategy judiciously selects low- and high-fidelity evaluations when sampling the blackbox functions. Currently, SMT-optim offers two state-of-the-art multi-fidelity frameworks: MFSEGO for nested design spaces and VF-PI for non-nested design spaces. Both frameworks can be further customized with specific acquisition functions and framework-specific parameters.
 
-## Focus on mixed-variable
+## Focus on mixed-variable and hierarchical design spaces
 
-SMT-optim supports continuous, integer, and categorical variables. It relies on SMT's Design Space to define mixed-variable design spaces and on SMT's surrogate models to accurately represent the quantities of interest with respect to their input variables.
+SMT-optim supports continuous, integer, ordinal, and categorical variables, as well as hierarchical (conditionally active / decreed) variables and value constraints through SMT's `DesignSpace` and `smt-design-space-ext` (`ConfigSpaceDesignSpaceImpl` and `AdsgDesignSpaceImpl`). Hierarchical spaces are supported by `SEGO` / `MFSEGO` and `MOSEGO` with `SmtAutoModel`.
 
 ## Focus on a modular framework
 

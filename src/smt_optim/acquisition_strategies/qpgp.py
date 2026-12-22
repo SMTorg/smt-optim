@@ -13,6 +13,7 @@ from pymoo.optimize import minimize
 from smt_optim.acquisition_functions import init_bi_acquisition
 from smt_optim.acquisition_strategies import AcquisitionStrategy
 from smt_optim.core.state import State
+from smt_optim.utils.design_space import has_hierarchy
 from smt_optim.utils.multi_obj import PymooStateWrapper
 
 
@@ -131,8 +132,12 @@ class qPGP(AcquisitionStrategy):
         if state.problem.num_fidelity > 1:
             raise ValueError("qPGP only supports mono-fidelity problems.")
 
-        if not state.problem.design_space.is_all_cont:
-            raise ValueError("qPGP only supports continuous optimization problems.")
+        if not state.problem.design_space.is_all_cont or has_hierarchy(
+            state.problem.design_space
+        ):
+            raise ValueError(
+                "qPGP only supports continuous non-hierarchical optimization problems."
+            )
 
         if self.batch_size < 1:
             raise ValueError(f"batch_size must be at least 1, got {self.batch_size}.")

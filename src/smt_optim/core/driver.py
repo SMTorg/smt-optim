@@ -14,6 +14,7 @@ from smt_optim.acquisition_strategies import AcquisitionStrategy
 
 from smt_optim.core import Evaluator
 
+from smt_optim.utils.design_space import correct_design_points, has_hierarchy
 from smt_optim.utils.initial_design import generate_initial_design
 from smt_optim.utils.stop_criteria import check_stop_criteria
 from smt_optim.utils.logger import ConsoleLogger, JsonLogger
@@ -461,6 +462,13 @@ def safe_descale(x_scaled: np.ndarray, state: State) -> np.ndarray:
     # descale infill point
     # descaling only applies to cont. variables -> int. and cat. variables are not scaled
     x_raw = x_scaled * state.x_factor + state.x_step
+
+    if has_hierarchy(ds):
+        x_corr, is_acting = correct_design_points(ds, x_raw)
+        x_clip = np.clip(x_corr, ds_bounds[:, 0], ds_bounds[:, 1])
+        if np.linalg.norm((x_clip - x_raw) * is_acting) > 1e-10:
+            warnings.warn("Infill point did not respect the design space.")
+        return x_clip
 
     # rounds cat. and int. variables
     # only clips bounds for cat. variables
