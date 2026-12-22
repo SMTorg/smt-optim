@@ -20,7 +20,7 @@ SMT-optim is an open-source Python package for Bayesian optimization of expensiv
 | --- | --- |
 | Constrained optimization | Equality and inequality black-box constraints with lower/upper bounds (SEGO) |
 | Multi-fidelity | MFSEGO (nested DoE) and VF-PI (non-nested DoE), with hierarchical and co-Kriging surrogates |
-| Mixed variables | Continuous, integer and categorical variables through SMT's `DesignSpace` |
+| Mixed & hierarchical variables | Continuous, integer, ordinal, categorical, conditional (decreed) and value-constrained variables through SMT's `DesignSpace` and `smt-design-space-ext` |
 | Multi-objective | MO-SEGO (EHVI, MPI) and Bi-SEGO for bi-objective problems |
 | Batch / parallel | qLogEI and qPGP strategies proposing several infill points per iteration |
 | Exploration criteria | IVR / IMSE (integrated variance reduction) acquisition functions |
@@ -35,9 +35,9 @@ SMT-optim supports both equality and inequality black-box constraints. For each 
 
 SMT-optim is designed for multi-fidelity optimization with hierarchical fidelity levels to reduce computational cost. The MFSEGO acquisition strategy judiciously selects low- and high-fidelity evaluations when sampling the black-box functions. Currently, SMT-optim offers two state-of-the-art multi-fidelity frameworks: MFSEGO for nested design spaces and VF-PI for non-nested design spaces. Both frameworks can be further customized with specific acquisition functions and framework-specific parameters.
 
-### Focus on mixed-variable
+### Focus on mixed-variable and hierarchical design spaces
 
-SMT-optim supports continuous, integer, and categorical variables. It relies on SMT's Design Space to define mixed-variable design spaces and on SMT's surrogate models to accurately represent the quantities of interest with respect to their input variables.
+SMT-optim supports continuous, integer, ordinal, and categorical variables, as well as hierarchical (conditionally active / decreed) variables and value constraints through SMT's `DesignSpace` and `smt-design-space-ext` (`ConfigSpaceDesignSpaceImpl` and `AdsgDesignSpaceImpl`). It relies on SMT's hierarchical Kriging/MFK kernels (`ALG_KERNEL`, `ARC_KERNEL`) with explicit `is_acting` masks while keeping all evaluated points valid.
 
 ### Focus on multi-objective
 

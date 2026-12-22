@@ -4,10 +4,9 @@ import time
 import numpy as np
 from joblib import Parallel, delayed
 
-import smt.design_space as ds
-
 from smt_optim.core import OptimizationDataset
 from smt_optim.core.sample import Sample
+from smt_optim.utils.design_space import get_design_space_scaling, has_hierarchy
 
 
 def train_model(model, xt: list[np.ndarray], yt: list[np.ndarray], kwargs: dict):
@@ -120,7 +119,7 @@ class State:
         self.obj_models: list = []
         for obj_config in self.problem.obj_configs:
             kwargs = (
-                obj_config.surrogate_kwargs
+                dict(obj_config.surrogate_kwargs)
                 if obj_config.surrogate_kwargs is not None
                 else {}
             )
@@ -130,7 +129,7 @@ class State:
         self.cstr_models: list = []
         for cstr_config in self.problem.cstr_configs:
             kwargs = (
-                cstr_config.surrogate_kwargs
+                dict(cstr_config.surrogate_kwargs)
                 if cstr_config.surrogate_kwargs is not None
                 else {}
             )
@@ -224,21 +223,7 @@ class State:
         self.scaled_dataset = OptimizationDataset()
 
         # scaling step and factor for the design variables
-        self.x_step = np.zeros(self.problem.num_dim)
-        self.x_factor = np.ones(self.problem.num_dim)
-
-        # mixed-variables
-        if isinstance(self.problem.design_space, ds.DesignSpace):
-            # apply unit scaling only to continuous design variables
-            for idx, dvar in enumerate(self.problem.design_space.design_variables):
-                if isinstance(dvar, ds.FloatVariable):
-                    self.x_step[idx] = dvar.lower
-                    self.x_factor[idx] = dvar.upper - dvar.lower
-        else:
-            self.x_step[:] = self.problem.design_space[:, 0]
-            self.x_factor[:] = (
-                self.problem.design_space[:, 1] - self.problem.design_space[:, 0]
-            )
+        self.x_step, self.x_factor = get_design_space_scaling(self.problem.design_space)
 
         for sample in self.dataset.samples:
             scaled_sample = copy.deepcopy(sample)
@@ -323,7 +308,14 @@ class State:
             )
             jobs.append((xt, ct[idx], kwargs))
 
-        models = train_models(self.obj_models + self.cstr_models, jobs, n_jobs)
+        all_models = self.obj_models + self.cstr_models
+        if has_hierarchy(self.problem.design_space):
+            for model in all_models:
+                if getattr(model, "_is_hierarchical", False):
+                    model._x_step = self.x_step.copy()
+                    model._x_factor = self.x_factor.copy()
+
+        models = train_models(all_models, jobs, n_jobs)
         self.obj_models = models[: self.problem.num_obj]
         self.cstr_models = models[self.problem.num_obj :]
 

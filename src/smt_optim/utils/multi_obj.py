@@ -4,6 +4,8 @@ from scipy.spatial.distance import cdist
 from moocore import hypervolume as moocore_hv
 from pymoo.core.problem import Problem as PymooProblem
 
+from smt_optim.utils.design_space import has_hierarchy
+
 
 def get_pareto_mask(Y: np.ndarray) -> np.ndarray:
 
@@ -229,9 +231,11 @@ class PymooStateWrapper(PymooProblem):
         self.train = train
         self.relax = relax
 
-        if not self.state.problem.design_space.is_all_cont:
+        if not self.state.problem.design_space.is_all_cont or has_hierarchy(
+            self.state.problem.design_space
+        ):
             raise ValueError(
-                "PymooStateWrapper currently requires a continuous optimization problem."
+                "PymooStateWrapper currently requires a continuous non-hierarchical optimization problem."
             )
 
         if self.train:

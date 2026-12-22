@@ -1,15 +1,21 @@
 from dataclasses import dataclass
-import copy
 
 import numpy as np
 import scipy.optimize as so
 import scipy.stats as stats
-from smt.design_space import DesignSpace
-
-from smt.sampling_methods import LHS
 import smt.design_space as ds
+from smt.sampling_methods import LHS
 
 from smt_optim.utils.constraints import compute_rscv_sp
+from smt_optim.utils.design_space import (
+    correct_design_points,
+    descale_design_points,
+    get_design_space_scaling,
+    get_order_constraints,
+    has_hierarchy,
+    sample_hierarchical,
+    scale_design_points,
+)
 
 
 @dataclass
@@ -123,112 +129,134 @@ def multistart_minimize(func, bounds, **kwargs):
     return res
 
 
+def _eval_rscv(x: np.ndarray, constraints: list[dict]) -> float:
+    rscv_sq = 0.0
+    for c_dict in constraints:
+        if c_dict["type"] == "ineq":
+            rscv_sq += min(0.0, float(c_dict["fun"](x))) ** 2
+        else:
+            rscv_sq += float(c_dict["fun"](x)) ** 2
+    return rscv_sq
+
+
 def mixvar_multistart_minimize(
-    func, design_space: ds.DesignSpace, constraints: list = [], **kwargs
+    func, design_space: ds.BaseDesignSpace, constraints: list = [], **kwargs
 ):
 
     method = kwargs.get("method", "Cobyla")
     tol = kwargs.get("tol", np.sqrt(np.finfo(float).eps))
-
     seed = kwargs.get("seed", None)
+    x_step = kwargs.pop("x_step", None)
+    x_factor = kwargs.pop("x_factor", None)
 
     n_cont = 0
-    scaled_dv = []
     cont_mask = np.full(design_space.n_dv, False)
     for idx, dv in enumerate(design_space.design_variables):
         if isinstance(dv, ds.FloatVariable):
-            scaled_dv.append(ds.FloatVariable(0, 1))
             n_cont += 1
             cont_mask[idx] = True
-        else:
-            scaled_dv.append(dv)
 
-    DesignSpace(scaled_dv)
-    cont_bounds = np.array([[0, 1]] * n_cont)
-
-    # generate mixvar LHS
-    # issue with seed parameter
-    # sampler = MixedIntegerSamplingMethod(LHS,
-    #                                      scaled_ds,
-    #                                      criterion="ese",
-    #                                      seed=seed)
-    sampler = LHS(
-        xlimits=design_space.get_unfolded_num_bounds(), criterion="ese", seed=seed
-    )
+    hierarchical = has_hierarchy(design_space)
+    if x_step is None or x_factor is None:
+        x_step, x_factor = get_design_space_scaling(design_space)
+    if hierarchical:
+        constraints = list(constraints) + get_order_constraints(
+            design_space, x_step, x_factor
+        )
 
     n_small = kwargs.pop("n_start", 20)
     n_large = kwargs.pop("n_large", n_small * 10)
 
-    x_large = sampler(n_large)
-    # quick fix for the seed parameter issue
-    x_large, _ = design_space.fold_x(x_large)
-    func_val = np.empty(n_large)
-    rscv = np.zeros(n_large)
+    if hierarchical:
+        x_large_raw = sample_hierarchical(design_space, n_large, seed=seed)
+        x_large = scale_design_points(x_large_raw, x_step, x_factor)
+    else:
+        # generate mixvar LHS
+        # issue with seed parameter
+        sampler = LHS(
+            xlimits=design_space.get_unfolded_num_bounds(), criterion="ese", seed=seed
+        )
+        x_large = sampler(n_large)
+        # quick fix for the seed parameter issue
+        x_large, _ = design_space.fold_x(x_large)
 
-    for idx in range(x_large.shape[0]):
+    n_candidates = x_large.shape[0]
+    func_val = np.empty(n_candidates)
+    rscv = np.zeros(n_candidates)
+
+    for idx in range(n_candidates):
         func_val[idx] = func(x_large[idx, :])
-
-        for c_idx, c_dict in enumerate(constraints):
-            if c_dict["type"] == "ineq":
-                rscv[idx] += min(0, c_dict["fun"](x_large[idx, :])) ** 2
-            else:
-                rscv[idx] += c_dict["fun"](x_large[idx, :]) ** 2
+        rscv[idx] = _eval_rscv(x_large[idx, :], constraints)
 
     sorted_idx = np.lexsort((func_val, rscv))
-    x_small = x_large[sorted_idx, :][:n_small, :]
+    x_small = x_large[sorted_idx, :][: min(n_small, n_candidates), :].copy()
 
-    multi_x0 = copy.deepcopy(x_small)
-    multi_x = x_small
-    multi_f = func_val[sorted_idx][:n_small]
-    multi_rscv = rscv[sorted_idx][:n_small]
+    multi_x0 = x_small.copy()
+    multi_x = x_small.copy()
+    multi_f = func_val[sorted_idx][: x_small.shape[0]].copy()
+    multi_rscv = rscv[sorted_idx][: x_small.shape[0]].copy()
     multi_sp_res = []
 
     if n_cont > 0 and method is not None:
 
-        def wrapper(x_cont, x_ref, fun=func):
-            x = x_ref
-            x[cont_mask] = x_cont
-            return fun(x)
+        def _make_wrapper(x_ref_fixed: np.ndarray, mask: np.ndarray, fun):
+            def _wrapped(x_cont):
+                x = x_ref_fixed.copy()
+                x[mask] = x_cont
+                return fun(x)
+
+            return _wrapped
 
         for idx in range(x_small.shape[0]):
-            x_ref = x_small[idx, :]
-            x0 = x_ref[cont_mask]
-
+            x_ref = x_small[idx, :].copy()
             multi_x0[idx, :] = x_ref
 
-            def wrapped_func(x, o=func, f=wrapper):
-                return f(x, x_ref=x_ref, fun=o)
+            if hierarchical:
+                x_raw = descale_design_points(x_ref, x_step, x_factor)
+                _, is_acting = correct_design_points(design_space, x_raw)
+                opt_mask = cont_mask & is_acting[0]
+            else:
+                opt_mask = cont_mask
 
-            wrapped_cstr = copy.deepcopy(constraints)
-            for c_idx, c_dict in enumerate(wrapped_cstr):
-                c_dict["fun"] = lambda x, c=constraints[c_idx]["fun"], f=wrapper: f(
-                    x, x_ref=x_ref, fun=c
-                )
+            n_opt = int(np.sum(opt_mask))
+            if n_opt == 0:
+                multi_x[idx, :] = x_ref
+                multi_f[idx] = func(x_ref)
+                multi_rscv[idx] = _eval_rscv(x_ref, constraints)
+                multi_sp_res.append(None)
+                continue
+
+            opt_bounds = np.array([[0.0, 1.0]] * n_opt)
+            x0 = x_ref[opt_mask]
+
+            wrapped_func = _make_wrapper(x_ref, opt_mask, func)
+            wrapped_cstr = [
+                {
+                    **c_dict,
+                    "fun": _make_wrapper(x_ref, opt_mask, c_dict["fun"]),
+                }
+                for c_dict in constraints
+            ]
 
             res = so.minimize(
                 wrapped_func,
                 x0=x0,
-                bounds=cont_bounds,
+                bounds=opt_bounds,
                 constraints=wrapped_cstr,
                 method=method,
                 tol=tol,
             )
 
-            x_ref[cont_mask] = res.x
+            x_cand = x_ref.copy()
+            x_cand[opt_mask] = np.clip(res.x, 0.0, 1.0)
+            if hierarchical:
+                x_raw = descale_design_points(x_cand, x_step, x_factor)
+                x_corr, _ = correct_design_points(design_space, x_raw)
+                x_cand = scale_design_points(x_corr[0], x_step, x_factor)
 
-            multi_x[idx, :] = x_ref
-            multi_f[idx] = res.fun
-
-            for c_idx, c_dict in enumerate(constraints):
-                # TODO: add tolerance for RSCV similar to tolerance given to SciPy solver
-                if c_dict["type"] == "ineq":
-                    multi_rscv[idx] += min(0, c_dict["fun"](x_large[idx, :])) ** 2
-                else:
-                    multi_rscv[idx] += c_dict["fun"](x_large[idx, :]) ** 2
-
-            # if multi_rscv[idx] <= tol:
-            #     multi_rscv[idx] = 0.
-
+            multi_x[idx, :] = x_cand
+            multi_f[idx] = func(x_cand)
+            multi_rscv[idx] = _eval_rscv(x_cand, constraints)
             multi_sp_res.append(res)
 
     best_idx = np.lexsort((multi_f, multi_rscv))[0]

@@ -1,11 +1,11 @@
 import numpy as np
 from scipy import stats
-import smt.design_space as ds
 
 from smt_optim.acquisition_functions import q_log_ei
 from smt_optim.acquisition_strategies import AcquisitionStrategy
 from smt_optim.core.state import State
 from smt_optim.subsolvers import multistart_minimize
+from smt_optim.utils.design_space import has_hierarchy, has_mixed_vars
 
 
 class qLogEI(AcquisitionStrategy):
@@ -74,9 +74,11 @@ class qLogEI(AcquisitionStrategy):
         if state.problem.num_fidelity > 1:
             raise Exception("Multi-fidelity not implemented.")
 
-        for dv in state.problem.design_space.design_variables:
-            if not isinstance(dv, ds.FloatVariable):
-                raise Exception("Mixed variables not implemented.")
+        if has_mixed_vars(state.problem.design_space):
+            raise Exception("Mixed variables not implemented.")
+
+        if has_hierarchy(state.problem.design_space):
+            raise Exception("Hierarchical design spaces not implemented.")
 
         obj_required_methods = [
             "predict_values",

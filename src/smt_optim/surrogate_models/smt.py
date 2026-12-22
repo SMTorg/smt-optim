@@ -8,11 +8,16 @@ from scipy.linalg import solve_triangular
 from smt.surrogate_models import KRG, GPX
 from smt.applications import MFK, MFCK
 
-from smt.surrogate_models import MixIntKernelType
+from smt.surrogate_models import MixHrcKernelType, MixIntKernelType
 from smt.surrogate_models.krg_based import covariance_matrix
 
 
 from smt_optim.surrogate_models import Surrogate
+from smt_optim.utils.design_space import (
+    correct_design_points,
+    descale_design_points,
+    has_hierarchy,
+)
 
 EPSILON = np.finfo(float).eps
 
@@ -167,6 +172,32 @@ class SmtAutoModel(Surrogate):
 
         self.ds = kwargs.pop("design_space", None)
         self.mix_kernel = kwargs.pop("mix_kernel", MixIntKernelType.CONT_RELAX)
+        self.hierarchical_kernel = kwargs.pop(
+            "hierarchical_kernel", MixHrcKernelType.ALG_KERNEL
+        )
+        self._is_hierarchical = has_hierarchy(self.ds)
+        self._has_conditional = bool(
+            self._is_hierarchical and np.any(self.ds.is_conditionally_acting)
+        )
+        self._x_step: np.ndarray | None = None
+        self._x_factor: np.ndarray | None = None
+
+    def _prepare_inputs(
+        self, x: np.ndarray, correct: bool = True
+    ) -> tuple[np.ndarray, np.ndarray | None]:
+        """Return unscaled points and ``is_acting`` mask for hierarchical spaces."""
+        if not self._is_hierarchical:
+            return x, None
+
+        x_raw = (
+            descale_design_points(x, self._x_step, self._x_factor)
+            if self._x_step is not None and self._x_factor is not None
+            else x
+        )
+        if not correct and not self._has_conditional:
+            x_arr = np.atleast_2d(np.asarray(x_raw, dtype=float))
+            return x_arr, np.ones(x_arr.shape, dtype=bool)
+        return correct_design_points(self.ds, x_raw)
 
     def train(self, xt: list[np.ndarray], yt: list[np.ndarray], **kwargs) -> None:
         """
@@ -188,6 +219,9 @@ class SmtAutoModel(Surrogate):
                 "n_start": n_start,
                 "design_space": self.ds,
                 "categorical_kernel": self.mix_kernel,
+                "hierarchical_kernel": (
+                    self.hierarchical_kernel if self._is_hierarchical else None
+                ),
                 "hyper_opt": "Cobyla",
                 "seed": self.train_counter,
             }
@@ -195,26 +229,47 @@ class SmtAutoModel(Surrogate):
 
         if num_fidelity == 1:
             self.model = KRG(**model_kwargs)
+            x_hf, is_act_hf = self._prepare_inputs(xt[-1])
+            if is_act_hf is not None:
+                self.model.set_training_values(x_hf, yt[-1], is_acting=is_act_hf)
+            else:
+                self.model.set_training_values(x_hf, yt[-1])
         else:
             self.model = MFK(**model_kwargs)
 
             for lvl in range(num_fidelity - 1):
-                self.model.set_training_values(xt[lvl], yt[lvl], name=lvl)
+                x_lvl, is_act_lvl = self._prepare_inputs(xt[lvl])
+                if is_act_lvl is not None:
+                    self.model.set_training_values(
+                        x_lvl, yt[lvl], name=lvl, is_acting=is_act_lvl
+                    )
+                else:
+                    self.model.set_training_values(x_lvl, yt[lvl], name=lvl)
 
-        self.model.set_training_values(xt[-1], yt[-1])
+            x_hf, is_act_hf = self._prepare_inputs(xt[-1])
+            if is_act_hf is not None:
+                self.model.set_training_values(x_hf, yt[-1], is_acting=is_act_hf)
+            else:
+                self.model.set_training_values(x_hf, yt[-1])
+
         self.model.train()
         self.train_counter += 1
 
     def predict_values(self, x_pred: np.ndarray) -> np.ndarray:
-        y_pred = self.model.predict_values(x_pred)
-        return y_pred
+        x_eval, is_act = self._prepare_inputs(x_pred, correct=False)
+        if is_act is not None and isinstance(self.model, KRG):
+            return self.model.predict_values(x_eval, is_acting=is_act)
+        return self.model.predict_values(x_eval)
 
     def predict_variances(self, x_pred: np.ndarray) -> np.ndarray:
-        s2_pred = self.model.predict_variances(x_pred)
-        return s2_pred
+        x_eval, is_act = self._prepare_inputs(x_pred, correct=False)
+        if is_act is not None and isinstance(self.model, KRG):
+            return self.model.predict_variances(x_eval, is_acting=is_act)
+        return self.model.predict_variances(x_eval)
 
     def predict_covariances(self, x_pred: np.ndarray) -> np.ndarray:
-        cov_pred = covariance_matrix(self.model, x_pred)
+        x_eval, _ = self._prepare_inputs(x_pred, correct=False)
+        cov_pred = covariance_matrix(self.model, x_eval)
         return cov_pred
 
 
