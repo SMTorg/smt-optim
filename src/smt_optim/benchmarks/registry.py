@@ -134,14 +134,17 @@ def list_problems(
     results = []
 
     if n is not None:
-        warnings.deprecated(
-            "`n` is deprecated and will be removed in a future release. Use `num_dim` instead."
+        warnings.warn(
+            "`n` is deprecated and will be removed in a future release. Use `num_dim` instead.",
+            DeprecationWarning,
+            stacklevel=2,
         )
         num_dim = n
 
     for prob in available.values():
         try:
-            if num_dim is not None:
+            # "variable" dimension problems can be set to any dimension
+            if num_dim is not None and isinstance(prob.num_dim, int):
                 if prob.num_dim < num_dim[0] or prob.num_dim > num_dim[1]:
                     continue
             if num_cstr is not None:
@@ -158,7 +161,7 @@ def list_problems(
                     continue
 
             if tags is not None:
-                if not set(tags).issubset(set(prob.tags)):
+                if not set(tags).issubset(set(prob.tags or [])):
                     continue
 
             results.append(copy.deepcopy(prob))
