@@ -136,7 +136,7 @@ def _eval_rscv(x: np.ndarray, constraints: list[dict]) -> float:
             rscv_sq += min(0.0, float(c_dict["fun"](x))) ** 2
         else:
             rscv_sq += float(c_dict["fun"](x)) ** 2
-    return rscv_sq
+    return float(np.sqrt(rscv_sq))
 
 
 def mixvar_multistart_minimize(
