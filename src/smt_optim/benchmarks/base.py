@@ -12,6 +12,8 @@ class _DimChecked:
 
     A 1-D input of shape ``(num_dim,)`` is always accepted. A 2-D input of shape
     ``(n, num_dim)`` is accepted only if the problem has the ``batch`` tag.
+    For backward compatibility, one-dimensional ``batch`` problems also accept a
+    scalar or a 1-D array of any length, interpreted as points.
     """
 
     def __init__(self, problem, func):
@@ -21,8 +23,12 @@ class _DimChecked:
     def __call__(self, x, *args, **kwargs):
         prob = self.problem
         x_arr = np.asarray(x)
+        is_batch = "batch" in prob.tags
 
-        max_ndim = 2 if "batch" in prob.tags else 1
+        if is_batch and prob.num_dim == 1 and x_arr.ndim <= 1:
+            return self.func(x, *args, **kwargs)
+
+        max_ndim = 2 if is_batch else 1
         if x_arr.ndim not in range(1, max_ndim + 1) or x_arr.shape[-1] != prob.num_dim:
             expected = f"({prob.num_dim},)"
             if max_ndim == 2:

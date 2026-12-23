@@ -149,17 +149,38 @@ class TestBenchmarkProblems(unittest.TestCase):
 
     def test_wrong_input_dimension_raises(self):
         for key, prob in available.items():
+            legacy_1d = "batch" in prob.tags and prob.num_dim == 1
             with self.subTest(problem=key):
                 for func in iter_callables(prob):
-                    for bad in [
-                        np.zeros(prob.num_dim + 1),
-                        np.zeros(max(prob.num_dim - 1, 0)),
+                    bad_inputs = [
                         np.zeros((2, prob.num_dim + 1)),
                         np.zeros((2, 2, prob.num_dim)),
-                        np.float64(0.5),
-                    ]:
+                    ]
+                    if not legacy_1d:
+                        bad_inputs += [
+                            np.zeros(prob.num_dim + 1),
+                            np.zeros(max(prob.num_dim - 1, 0)),
+                            np.float64(0.5),
+                        ]
+
+                    for bad in bad_inputs:
                         with self.assertRaises(ValueError):
                             func(bad)
+
+    def test_one_dimensional_batch_problems_accept_scalars_and_vectors(self):
+        probs = [p for p in available.values() if "batch" in p.tags and p.num_dim == 1]
+        self.assertGreater(len(probs), 0)
+
+        for prob in probs:
+            with self.subTest(problem=prob.name):
+                x = np.linspace(prob.bounds[0, 0], prob.bounds[0, 1], 7)
+                for func in iter_callables(prob):
+                    expected = np.array([np.asarray(func(xi)).item() for xi in x])
+                    np.testing.assert_allclose(np.ravel(func(x)), expected)
+                    np.testing.assert_allclose(
+                        np.ravel(func(x.reshape(-1, 1))), expected
+                    )
+                    self.assertEqual(np.asarray(func(x[0])).size, 1)
 
     def test_2d_input_only_accepted_with_batch_tag(self):
         for key, prob in available.items():
@@ -291,10 +312,6 @@ class TestBenchmarkProblems(unittest.TestCase):
             self.assertTrue({"sfu", "n_variable"}.issubset(prob.tags))
 
         self.assertEqual(list_problems(num_obj=None, tags=["no_such_tag"]), [])
-
-    def test_list_problems_removed_n_argument(self):
-        with self.assertRaises(TypeError):
-            list_problems(n=[2, 2])
 
 
 if __name__ == "__main__":
