@@ -100,6 +100,18 @@ class qSEGO(SEGO):
         if not callable(self.acq_init):
             raise TypeError("`acq_init` must be a callable initializer.")
 
+        for name in ("batch_size", "n_samples", "n_start"):
+            value = getattr(self, name)
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, np.integer))
+                or value < 1
+            ):
+                raise ValueError(f"{name} must be a positive integer, got {value}.")
+
+        if not self.sp_tol > 0:
+            raise ValueError(f"sp_tol must be positive, got {self.sp_tol}.")
+
         if self.relax_constraints < 0:
             raise ValueError(
                 f"relax_constraints must be non-negative, got {self.relax_constraints}."
@@ -155,6 +167,15 @@ class qSEGO(SEGO):
         """
         Find the batch of locations to sample by maximizing the batch acquisition function.
 
+        Parameters
+        ----------
+        state : State
+            Optimization state.
+        seed : int, optional
+            Seed of the iteration, derived by `get_infill`. It sets the multistart points and
+            the optimizer. The scenarios of the acquisition function use an independent
+            stream derived from it. Default is None (not seeded).
+
         Returns
         -------
         np.ndarray of shape (batch_size, num_dim)
@@ -192,7 +213,3 @@ class qSEGO(SEGO):
         acq_log["batch_acq"] = -res.fun
 
         return res.x.reshape(self.batch_size, -1)
-
-
-# backward-compatible name
-qLogEI = qSEGO

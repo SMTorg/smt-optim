@@ -2,11 +2,12 @@ import unittest
 import numpy as np
 from scipy import stats
 
-from smt_optim.core import ObjectiveConfig, Problem
+from smt_optim.core import ConstraintConfig, ObjectiveConfig, Problem
 from smt_optim.core.state import State
 from smt_optim.surrogate_models.smt import SmtAutoModel
 from smt_optim.acquisition_functions import (
     expected_improvement,
+    init_q_log_ei,
     log_ei,
     q_expected_improvement,
     q_log_ei,
@@ -214,6 +215,129 @@ class TestQSEGOValidateConfig(unittest.TestCase):
         state = build_state(model=DummyModelNoCovariances())
         with self.assertRaises(TypeError):
             qSEGO(state).validate_config(state)
+
+    def test_invalid_options(self):
+        invalid_options = [
+            dict(batch_size=0),
+            dict(batch_size=-1),
+            dict(batch_size=1.5),
+            dict(n_samples=0),
+            dict(n_samples=-5),
+            dict(n_start=0),
+            dict(n_start=2.5),
+            dict(sp_tol=0.0),
+            dict(sp_tol=-1e-3),
+            dict(sp_tol=float("nan")),
+            dict(relax_constraints=-1.0),
+        ]
+        for options in invalid_options:
+            with self.subTest(**options):
+                state = build_state(model=DummyModel())
+                with self.assertRaises(ValueError):
+                    qSEGO(state, **options)
+
+    def test_default_acquisition_is_log_version(self):
+        state = build_state(model=DummyModel())
+        self.assertIs(qSEGO(state).acq_init, init_q_log_ei)
+        self.assertIs(qSEGO(state, acq_init=None).acq_init, init_q_log_ei)
+
+
+class StubConstraintModel:
+    # g(x) = x_0 + x_1 - 1
+    def predict_values(self, x):
+        x = np.atleast_2d(x)
+        return (x[:, 0] + x[:, 1] - 1.0).reshape(-1, 1)
+
+    def predict_variances(self, x):
+        return np.full((np.atleast_2d(x).shape[0], 1), 0.25)
+
+
+def build_constrained_state(lower=None, upper=None):
+    problem = Problem(
+        obj_configs=[ObjectiveConfig(objective=[sphere], surrogate=SmtAutoModel)],
+        design_space=np.array([[0.0, 1.0], [0.0, 1.0]]),
+        cstr_configs=[
+            ConstraintConfig(
+                constraint=[sphere], lower=lower, upper=upper, surrogate=SmtAutoModel
+            )
+        ],
+    )
+    state = State(problem)
+    state.obj_models = [DummyModel()]
+    state.cstr_models = [StubConstraintModel()]
+    state.cstr_equal = np.full(1, np.nan)
+    state.cstr_lower = np.full(1, np.nan if lower is None else lower)
+    state.cstr_upper = np.full(1, np.nan if upper is None else upper)
+    return state
+
+
+class TestQSEGOBatchConstraints(unittest.TestCase):
+    batch = np.array([[0.2, 0.3], [0.9, 0.8], [0.5, 0.5]])
+
+    def test_upper_constraint_is_replicated_on_every_point(self):
+        state = build_constrained_state(upper=0.0)
+        cstr = qSEGO(state, batch_size=3).build_scipy_constraints(state)
+
+        self.assertEqual(len(cstr), 3)
+        self.assertTrue(all(c["type"] == "ineq" for c in cstr))
+
+        # ineq constraints are satisfied when positive: upper - g(x_i)
+        g = self.batch.sum(axis=1) - 1.0
+        values = [c["fun"](self.batch.ravel()) for c in cstr]
+        np.testing.assert_allclose(values, 0.0 - g)
+
+    def test_lower_and_upper_constraints_are_replicated(self):
+        state = build_constrained_state(lower=-0.5, upper=0.0)
+        cstr = qSEGO(state, batch_size=3).build_scipy_constraints(state)
+
+        # one lower and one upper constraint for each point of the batch
+        self.assertEqual(len(cstr), 6)
+
+        g = self.batch.sum(axis=1) - 1.0
+        values = np.array([c["fun"](self.batch.ravel()) for c in cstr])
+        np.testing.assert_allclose(values[:3], g + 0.5)
+        np.testing.assert_allclose(values[3:], 0.0 - g)
+
+    def test_each_constraint_only_depends_on_its_point(self):
+        state = build_constrained_state(upper=0.0)
+        cstr = qSEGO(state, batch_size=3).build_scipy_constraints(state)
+
+        # moving the second point only changes the constraint of the second point
+        moved = self.batch.copy()
+        moved[1] = [0.0, 0.0]
+        before = np.array([c["fun"](self.batch.ravel()) for c in cstr])
+        after = np.array([c["fun"](moved.ravel()) for c in cstr])
+
+        np.testing.assert_allclose(before[[0, 2]], after[[0, 2]])
+        self.assertNotAlmostEqual(before[1], after[1])
+
+    def test_relaxed_constraints_are_replicated(self):
+        state = build_constrained_state(upper=0.0)
+        strategy = qSEGO(state, batch_size=2, relax_constraints=2.0)
+        cstr = strategy.build_scipy_constraints(state)
+
+        self.assertEqual(len(cstr), 2)
+
+        # relaxed upper constraint: upper - (g - relax * std), with std = 0.5
+        g = self.batch[:2].sum(axis=1) - 1.0
+        values = [c["fun"](self.batch[:2].ravel()) for c in cstr]
+        np.testing.assert_allclose(values, 0.0 - (g - 2.0 * 0.5))
+
+    def test_get_location_satisfies_constraints_on_every_point(self):
+        state = build_constrained_state(upper=0.0)
+
+        # the acquisition pulls every point towards (0.9, 0.9), which is infeasible
+        def acq_init(state, batch_size, n_samples=512, rng=None):
+            return lambda batch: -float(np.sum((batch - 0.9) ** 2))
+
+        strategy = qSEGO(state, acq_init=acq_init, batch_size=3, n_start=3)
+        batch = strategy.get_location(state, seed=0)
+
+        self.assertEqual(batch.shape, (3, 2))
+        self.assertTrue(np.all(batch.sum(axis=1) <= 1.0 + 1e-6))
+
+        # the constraint is active for every point of the batch
+        np.testing.assert_allclose(batch.sum(axis=1), 1.0, atol=1e-4)
 
 
 class TestQSEGOSeed(unittest.TestCase):
