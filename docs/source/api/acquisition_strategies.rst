@@ -10,6 +10,6 @@ Acquisition Strategies
 
 .. automodule:: smt_optim.acquisition_strategies.vfpi
 
-.. automodule:: smt_optim.acquisition_strategies.qlogei
+.. automodule:: smt_optim.acquisition_strategies.qsego
 
 .. automodule:: smt_optim.acquisition_strategies.qpgp

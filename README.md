@@ -22,7 +22,7 @@ SMT-optim is an open-source Python package for Bayesian optimization of expensiv
 | Multi-fidelity | MFSEGO (nested DoE) and VF-PI (non-nested DoE), with hierarchical and co-Kriging surrogates |
 | Mixed variables | Continuous, integer and categorical variables through SMT's `DesignSpace` |
 | Multi-objective | MO-SEGO (EHVI, MPI) and Bi-SEGO for bi-objective problems |
-| Batch / parallel | qLogEI and qPGP strategies proposing several infill points per iteration |
+| Batch / parallel | qSEGO (qLogEI by default) and qPGP strategies proposing several infill points per iteration |
 | Exploration criteria | IVR / IMSE (integrated variance reduction) acquisition functions |
 | Benchmarking | Built-in benchmark registry (constrained, multi-fidelity, multi-objective, mixed-variable, AVT-311 problems) |
 | Post-processing | Convergence, data and performance profiles from logged runs |
@@ -45,7 +45,7 @@ The MO-SEGO strategy handles multi-objective problems, including constrained and
 
 ### Focus on batch optimization
 
-Batch strategies propose several well-spread points per iteration, which enriches the design of experiments quickly and lends itself to parallel evaluations. The qLogEI strategy jointly optimizes a batch of points with a Monte-Carlo log expected improvement, and qPGP selects a batch from the Pareto set of two acquisition functions. Both target mono-objective, mono-fidelity, continuous problems, and qPGP also supports inequality constraints.
+Batch strategies propose several well-spread points per iteration, which enriches the design of experiments quickly and lends itself to parallel evaluations. The qSEGO strategy jointly optimizes a batch of points with a batch acquisition function (Monte-Carlo log expected improvement by default) and supports inequality and equality constraints on every point, and qPGP selects a batch from the Pareto set of two acquisition functions. Both target mono-objective, mono-fidelity, continuous problems, and qPGP also supports inequality constraints.
 
 ### Focus on a modular framework
 
@@ -93,13 +93,13 @@ print(best_sample)
 
 ## Modular interface
 
-For finer control, the problem, driver and acquisition strategy can be assembled explicitly. For instance, a batch optimization with qLogEI proposing three points per iteration:
+For finer control, the problem, driver and acquisition strategy can be assembled explicitly. For instance, a batch optimization with qSEGO proposing three points per iteration:
 
 ```python
 import numpy as np
 from smt_optim.core import ObjectiveConfig, Problem, DriverConfig, Driver
 from smt_optim.surrogate_models import SmtAutoModel
-from smt_optim.acquisition_strategies import qLogEI
+from smt_optim.acquisition_strategies import qSEGO
 
 def branin(x):
     x = np.atleast_2d(x)
@@ -116,7 +116,7 @@ problem = Problem(
 driver = Driver(
     problem,
     DriverConfig(max_iter=10, seed=0),
-    qLogEI,
+    qSEGO,
     strategy_kwargs={"batch_size": 3},
 )
 
@@ -141,7 +141,7 @@ More advanced notebooks (EGO, SEGO, MFSEGO, VF-PI, multi-objective, IMSE, benchm
 | --- | --- |
 | `smt_optim.minimize` | High-level entry point |
 | `smt_optim.core` | `Problem`, `ObjectiveConfig`, `ConstraintConfig`, `DriverConfig`, `Driver`, `State` |
-| `smt_optim.acquisition_strategies` | `MFSEGO`, `VFPI`, `MOSEGO`, `BiSEGO`, `qLogEI`, `qPGP` |
+| `smt_optim.acquisition_strategies` | `MFSEGO`, `VFPI`, `MOSEGO`, `BiSEGO`, `qSEGO`, `qPGP` |
 | `smt_optim.acquisition_functions` | EI, log-EI, PI, log-PI, EHVI, MPI, IVR, qLogEI, ... |
 | `smt_optim.surrogate_models` | Wrappers around SMT models: `SmtAutoModel`, `SmtGPX`, `SmtMFCK` |
 | `smt_optim.benchmarks` | Benchmark problems and registry |
