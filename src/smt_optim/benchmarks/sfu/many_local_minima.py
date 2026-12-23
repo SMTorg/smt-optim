@@ -11,13 +11,14 @@ class Ackley(BenchmarkProblem):
         super().__init__()
 
         self.name = "Ackley"
-        self.num_dim: int | str = "variable"
+        self.num_dim: int = 2
         self.num_obj = 1
         self.num_cstr = 0
         self.num_fidelity = 1
 
         self.bounds = np.array(
             [
+                [0, 40],
                 [0, 40],
             ]
         )
@@ -178,6 +179,7 @@ class GramacyLee(BenchmarkProblem):
 
         self.tags = [
             "sfu",
+            "batch",
         ]
 
     def objective(self, x):
@@ -191,13 +193,14 @@ class Griewank(BenchmarkProblem):
         super().__init__()
 
         self.name = "Griewank"
-        self.num_dim: int | str = "variable"
+        self.num_dim: int = 2
         self.num_obj = 1
         self.num_cstr = 0
         self.num_fidelity = 1
 
         self.bounds = np.array(
             [
+                [-600, 600],
                 [-600, 600],
             ]
         )
@@ -295,13 +298,14 @@ class Levy(BenchmarkProblem):
         super().__init__()
 
         self.name = "Levy"
-        self.num_dim: int | str = "variable"
+        self.num_dim: int = 2
         self.num_obj = 1
         self.num_cstr = 0
         self.num_fidelity = 1
 
         self.bounds = np.array(
             [
+                [-10, 10],
                 [-10, 10],
             ]
         )
@@ -333,7 +337,7 @@ class Levy13(BenchmarkProblem):
     def __init__(self):
         super().__init__()
 
-        self.name = "Levy"
+        self.name = "Levy13"
         self.num_dim = 2
         self.num_obj = 1
         self.num_cstr = 0
@@ -363,13 +367,14 @@ class Rastrigin(BenchmarkProblem):
         super().__init__()
 
         self.name = "Rastrigin"
-        self.num_dim: int | str = "variable"
+        self.num_dim: int = 2
         self.num_obj = 1
         self.num_cstr = 0
         self.num_fidelity = 1
 
         self.bounds = np.array(
             [
+                [-5.12, 5.12],
                 [-5.12, 5.12],
             ]
         )
@@ -435,13 +440,14 @@ class Schwefel(BenchmarkProblem):
         super().__init__()
 
         self.name = "Schwefel"
-        self.num_dim: int | str = "variable"
+        self.num_dim: int = 2
         self.num_obj = 1
         self.num_cstr = 0
         self.num_fidelity = 1
 
         self.bounds = np.array(
             [
+                [-500, 500],
                 [-500, 500],
             ]
         )

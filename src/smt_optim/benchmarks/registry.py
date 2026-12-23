@@ -63,27 +63,17 @@ _register_from_module(weldedbeam_variants)
 
 
 def list_problems(
-    n: list[int] = None,
-    num_obj: list[int] = [1, 1],
-    num_dim: list[int] = None,
-    num_cstr: list[int] = None,
-    num_fidelity: list[int] = None,
-    tags: list[str] = None,
+    num_obj: list[int] | None = [1, 1],
+    num_dim: list[int] | None = None,
+    num_cstr: list[int] | None = None,
+    num_fidelity: list[int] | None = None,
+    tags: list[str] | None = None,
 ) -> list[BenchmarkProblem]:
     """
     Retrieves all benchmark problems matching the specified filtering criteria.
 
     Parameters
     ----------
-    n : list[int], optional
-        Deprecated alias for ``num_dim``.
-        A two-element list ``[min_num_dim, max_num_dim]`` specifying
-        the inclusive range for the number of design variables.
-
-        .. warning::
-            ``n`` is deprecated and will be removed in a future release.
-            Use ``num_dim`` instead.
-
     num_obj : list[int], optional
         A two-element list ``[min_num_obj, max_num_obj]`` specifying
         the inclusive range for the number of objectives.
@@ -133,12 +123,6 @@ def list_problems(
 
     results = []
 
-    if n is not None:
-        warnings.deprecated(
-            "`n` is deprecated and will be removed in a future release. Use `num_dim` instead."
-        )
-        num_dim = n
-
     for prob in available.values():
         try:
             if num_dim is not None:
@@ -158,7 +142,7 @@ def list_problems(
                     continue
 
             if tags is not None:
-                if not set(tags).issubset(set(prob.tags)):
+                if not set(tags).issubset(set(prob.tags or [])):
                     continue
 
             results.append(copy.deepcopy(prob))
@@ -169,7 +153,7 @@ def list_problems(
     return results
 
 
-def get_problem(name: str) -> BenchmarkProblem:
+def get_problem(name: str) -> BenchmarkProblem | None:
     """
     Retrieves a single BenchmarkProblem object by its unique name.
 
@@ -183,4 +167,9 @@ def get_problem(name: str) -> BenchmarkProblem:
         The retrieved BenchmarkProblem object, or None if no matching problem is found.
     """
     problem = available.get(name)
-    return copy.deepcopy(problem) if problem is not None else None
+    if problem is None:
+        warnings.warn(
+            f"Benchmark problem '{name}' not found.", UserWarning, stacklevel=2
+        )
+        return None
+    return copy.deepcopy(problem)

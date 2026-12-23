@@ -58,6 +58,7 @@ class Alos1(BenchmarkProblem):
 
         self.tags = [
             "avt311",
+            "batch",
         ]
 
     def f(self, x, fid=1):
@@ -336,6 +337,7 @@ class Forrester(BenchmarkProblem):
 
         self.tags = [
             "avt311",
+            "batch",
         ]
 
     def f(self, x, fid=3):

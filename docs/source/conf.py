@@ -107,7 +107,6 @@ nb_execution_show_tb = True
 # Notebooks excluded from execution keep their stored outputs and are not checked by
 # docs/check_notebooks_clean.py. Every other notebook is executed in CI.
 nb_execution_excludepatterns = [
-    "_collections/tutorial/benchmarkproblems.ipynb",
     "_collections/tutorial/bisego.ipynb",
 ]
 
