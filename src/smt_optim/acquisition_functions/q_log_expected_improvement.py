@@ -28,7 +28,10 @@ def mc_batch_acq_init(q_acq_func: Callable) -> BatchAcqInit:
     """
 
     def init(
-        state: State, batch_size: int, n_samples: int = 512, rng=None
+        state: State,
+        batch_size: int,
+        n_samples: int = 512,
+        rng: np.random.Generator | int | None = None,
     ) -> BatchAcqFunc:
         model = state.obj_models[0]
         f_min = state.get_best_sample(ctol=0.0, scaled=True).obj[0]

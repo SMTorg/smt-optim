@@ -1,4 +1,3 @@
-from functools import partial
 from time import perf_counter
 
 import numpy as np
@@ -47,8 +46,10 @@ class qSEGO(SEGO):
     relax_constraints: float, optional
         Constraint relaxation, see `SEGO`. Default is 0.0.
     seed: int, optional
-        Random seed of the samplers. Default is None, which gives different draws on each
-        run.
+        Base random seed. The multistart points and the scenarios of the acquisition
+        function use independent streams derived from the seed of each iteration, so runs
+        are reproducible while the scenarios change at every iteration. Default is None,
+        which gives different draws on each run.
     """
 
     def __init__(
@@ -69,9 +70,6 @@ class qSEGO(SEGO):
 
         if acq_init is None:
             acq_init = init_q_log_ei
-
-        # the initializer receives the scenario count and a seeded generator
-        acq_init = partial(acq_init, n_samples=n_samples, rng=np.random.default_rng(seed))
 
         if sp_method is None:
             sp_method = "SLSQP" if state.problem.num_cstr > 0 else "L-BFGS-B"
@@ -132,8 +130,10 @@ class qSEGO(SEGO):
                 if not callable(getattr(state.cstr_models[c_id], method, None)):
                     raise TypeError(f"Constraint model requires: '{method}' method.")
 
-    def build_scipy_objective(self, state: State):
-        acq = self.acq_init(state, self.batch_size)
+    def build_scipy_objective(
+        self, state: State, rng: np.random.Generator | None = None
+    ):
+        acq = self.acq_init(state, self.batch_size, n_samples=self.n_samples, rng=rng)
         return lambda x: -float(acq(x.reshape(self.batch_size, -1)))
 
     def build_scipy_constraints(self, state: State) -> list[dict]:
@@ -165,7 +165,13 @@ class qSEGO(SEGO):
 
         num_var = self.batch_size * state.problem.num_dim
 
-        scipy_obj = self.build_scipy_objective(state)
+        # the scenarios get their own stream, independent of the multistart seed, but
+        # still determined by the iteration seed (fresh entropy if the seed is None)
+        scenario_rng = np.random.default_rng(
+            np.random.SeedSequence(None if seed is None else [seed, 1])
+        )
+
+        scipy_obj = self.build_scipy_objective(state, rng=scenario_rng)
         scipy_cstr = self.build_scipy_constraints(state)
 
         gen_t0 = perf_counter()

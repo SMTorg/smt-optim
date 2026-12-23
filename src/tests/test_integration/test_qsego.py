@@ -119,7 +119,6 @@ class TestqSEGO(unittest.TestCase):
         # global minimum of Branin: 0.398
         self.assertLessEqual(f_min, 1.0)
 
-
     def test_qlogei_constrained(self):
         problem = Problem(
             obj_configs=[

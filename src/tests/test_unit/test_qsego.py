@@ -216,5 +216,34 @@ class TestQSEGOValidateConfig(unittest.TestCase):
             qSEGO(state).validate_config(state)
 
 
+class TestQSEGOSeed(unittest.TestCase):
+    @staticmethod
+    def seeded_acq_init(state, batch_size, n_samples=512, rng=None):
+        # the optimum of the returned function is drawn from `rng`
+        target = np.random.default_rng(rng).uniform(0.1, 0.9, size=(batch_size, 2))
+        return lambda batch: -float(np.sum((batch - target) ** 2))
+
+    def get_batch(self, seed):
+        state = build_state(model=DummyModel())
+        strategy = qSEGO(
+            state,
+            acq_init=self.seeded_acq_init,
+            batch_size=2,
+            n_start=2,
+        )
+        return strategy.get_location(state, seed=seed)
+
+    def test_same_seed_is_reproducible(self):
+        np.testing.assert_array_equal(self.get_batch(seed=3), self.get_batch(seed=3))
+
+    def test_different_seeds_give_different_batches(self):
+        self.assertFalse(np.allclose(self.get_batch(seed=3), self.get_batch(seed=4)))
+
+    def test_no_seed_gives_different_batches(self):
+        self.assertFalse(
+            np.allclose(self.get_batch(seed=None), self.get_batch(seed=None))
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
