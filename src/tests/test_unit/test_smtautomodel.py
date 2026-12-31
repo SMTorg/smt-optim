@@ -76,6 +76,12 @@ class TestSmtAutoModel(unittest.TestCase):
         model.train([xt], [yt], noise0=[0.1])
         np.testing.assert_array_equal(model.model.optimal_noise, 0.1)
 
+        # multi-fidelity: the options reach MFK
+        xt_lf = stats.qmc.LatinHypercube(d=2, seed=0).random(30)
+        yt_lf = (0.5 * rosenbrock(xt_lf)).reshape(-1, 1)
+        model.train([xt_lf, xt], [yt_lf, yt], eval_noise=True)
+        self.assertTrue(model.model.options["eval_noise"])
+
 
 if __name__ == "__main__":
     unittest.main()

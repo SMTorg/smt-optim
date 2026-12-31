@@ -48,7 +48,8 @@ def _extract_smt_params(model):
     X_train = smt_model.training_points[None][0][0]
 
     # diagonal of the correlation matrix used by the model: 1 + nugget + noise variance
-    # (estimated with eval_noise or set with noise0), relative to sigma2
+    # (estimated with eval_noise or set with noise0), relative to sigma2. It is the same for
+    # every training point, as the noise is homoscedastic.
     r_diag = Cn[0, 0] ** 2
 
     return (
@@ -114,8 +115,8 @@ def variance_update(model, point, x, inv_block=True):
 
         c2 = r_diag - np.sum(v**2)
         if c2 <= 1e-6:
-            # The point is already in the dataset (or numerically indistinguishable)
-            # Its variance reduction is 0, so the variance remains sigma2
+            # The model already knows the value at this point (a training point of a
+            # noise-free model, or numerically indistinguishable): no variance reduction
             return current_variance(model, x)
 
         c = np.sqrt(c2)
@@ -267,7 +268,8 @@ def _eval_ivr_from_grid(grid_cache: dict, points: np.ndarray) -> np.ndarray:
         smt_model._componentwise_distance(differences(points_norm, eval_norm))
     ).reshape(num_points, n_eval)
 
-    # a candidate already in the dataset (c2 <= 1e-6) does not reduce the variance
+    # a candidate whose value the model already knows (c2 <= 1e-6: a training point of a
+    # noise-free model) does not reduce the variance
     valid = c2 > 1e-6
     safe_c2 = np.where(valid, c2, 1.0)
     w_last_sq = ((r_ce - V.T @ grid_cache["W_base"]) ** 2) / safe_c2[:, None]
