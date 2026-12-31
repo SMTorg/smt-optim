@@ -5,6 +5,7 @@ import numpy as np
 from scipy import stats
 from smt.surrogate_models import KRG
 from smt_optim.acquisition_functions.integrated_variance_reduction import (
+    _extract_smt_params,
     current_variance,
     integrated_variance_reduction,
     init_ivr,
@@ -115,6 +116,35 @@ class TestIMSEUnit(unittest.TestCase):
             integrated_variance_reduction(sm, x_cands, x_mc, inv_block=True),
             atol=1e-10,
         )
+
+    def test_noise(self):
+        # the noise variance of the model enters the variance update: evaluating a training
+        # point again reduces the variance of a noisy model, not of a noise-free one
+        rng = np.random.default_rng(0)
+        xt = rng.random((15, 2))
+        yt = np.sin(10 * xt).sum(axis=1)
+        x_mc = rng.random((64, 2))
+        x_cands = np.vstack((xt[:1], rng.random((4, 2))))
+
+        ivr = dict()
+        for noise in (0.0, 0.05):
+            sm = KRG(print_global=False, hyper_opt="Cobyla", noise0=[noise])
+            sm.set_training_values(xt, yt)
+            sm.train()
+
+            # diagonal of the correlation matrix: 1 + nugget + noise
+            r_diag = _extract_smt_params(sm)[6]
+            self.assertAlmostEqual(r_diag, 1.0 + sm.options["nugget"] + noise)
+
+            ivr[noise] = integrated_variance_reduction(sm, x_cands, x_mc)
+            np.testing.assert_allclose(
+                ivr[noise],
+                integrated_variance_reduction(sm, x_cands, x_mc, inv_block=False),
+                atol=1e-10,
+            )
+
+        self.assertEqual(ivr[0.0][0, 0], 0.0)
+        self.assertGreater(ivr[0.05][0, 0], 0.0)
 
     def test_default_integration_points(self):
         x_cands = np.array([[0.25], [0.75]])

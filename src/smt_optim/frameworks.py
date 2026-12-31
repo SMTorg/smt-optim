@@ -25,6 +25,7 @@ def minimize(
     constraints: list = [],
     driver_kwargs: dict = {},
     strategy_kwargs: dict = {},
+    surrogate_kwargs: dict | None = None,
     verbose: bool = True,
 ) -> State:
     """
@@ -59,6 +60,9 @@ def minimize(
         Additional keyword arguments passed to the optimization driver.
     strategy_kwargs: dict, optional
         Additional keyword arguments passed to the acquisition strategy.
+    surrogate_kwargs: dict or None, optional
+        Additional keyword arguments passed to the surrogate models of the objective and the
+        constraints, e.g. ``{"eval_noise": True}`` to estimate the observation noise.
     verbose: bool
         If True, prints progress information during optimization.
 
@@ -107,6 +111,7 @@ def minimize(
         objective,
         type="minimize",
         surrogate=surrogate,
+        surrogate_kwargs=surrogate_kwargs and dict(surrogate_kwargs),
     )
 
     # ------- setup constraint configurations -------
@@ -125,6 +130,7 @@ def minimize(
                     c_dict["upper"] if c_dict.get("upper", None) is not None else None
                 ),
                 surrogate=surrogate,
+                surrogate_kwargs=surrogate_kwargs and dict(surrogate_kwargs),
             )
         )
 

@@ -19,9 +19,9 @@ def _extract_smt_params(model):
     Returns
     -------
     tuple
-        (smt_model, sigma2, theta, X_train, nt, Cn, nugget, X_offset, X_scale), where X_train
-        are the (high-fidelity) training points and Cn the Cholesky factor of their correlation
-        matrix.
+        (smt_model, sigma2, theta, X_train, nt, Cn, r_diag, X_offset, X_scale), where X_train
+        are the (high-fidelity) training points, Cn the Cholesky factor of their correlation
+        matrix and r_diag the diagonal term of this matrix (1 + nugget + noise).
 
     Raises
     ------
@@ -47,10 +47,9 @@ def _extract_smt_params(model):
 
     X_train = smt_model.training_points[None][0][0]
 
-    try:
-        nugget = smt_model.options["nugget"]
-    except KeyError:
-        nugget = 1e-10
+    # diagonal of the correlation matrix used by the model: 1 + nugget + noise variance
+    # (estimated with eval_noise or set with noise0), relative to sigma2
+    r_diag = Cn[0, 0] ** 2
 
     return (
         smt_model,
@@ -59,7 +58,7 @@ def _extract_smt_params(model):
         X_train,
         len(X_train),
         Cn,
-        nugget,
+        r_diag,
         smt_model.X_offset,
         smt_model.X_scale,
     )
@@ -85,7 +84,7 @@ def variance_update(model, point, x, inv_block=True):
     MSE : np.ndarray
         Look-ahead variance at evaluation points.
     """
-    smt_model, sigma2, theta, X_train, nt, Cn, nugget, X_offset, X_scale = (
+    smt_model, sigma2, theta, X_train, nt, Cn, r_diag, X_offset, X_scale = (
         _extract_smt_params(model)
     )
     n_eval = x.shape[0]
@@ -113,7 +112,7 @@ def variance_update(model, point, x, inv_block=True):
 
         v = solve_triangular(Cn, rn_nu, lower=True)
 
-        c2 = (1.0 + nugget) - np.sum(v**2)
+        c2 = r_diag - np.sum(v**2)
         if c2 <= 1e-6:
             # The point is already in the dataset (or numerically indistinguishable)
             # Its variance reduction is 0, so the variance remains sigma2
@@ -135,7 +134,7 @@ def variance_update(model, point, x, inv_block=True):
         smt_model.corr.theta = theta
         r_ = smt_model.corr(D)
 
-        R = np.eye(nt + 1) * (1 + nugget)
+        R = np.eye(nt + 1) * r_diag
         R[ij[:, 0], ij[:, 1]] = r_[:, 0]
         R[ij[:, 1], ij[:, 0]] = r_[:, 0]
 
@@ -191,7 +190,7 @@ def _prepare_ivr_grid(model, integration_points: np.ndarray) -> dict:
     dict
         Model internals, normalized points and the current variance on the integration grid.
     """
-    smt_model, sigma2, theta, X_train, nt, Cn, nugget, X_offset, X_scale = (
+    smt_model, sigma2, theta, X_train, nt, Cn, r_diag, X_offset, X_scale = (
         _extract_smt_params(model)
     )
 
@@ -214,7 +213,7 @@ def _prepare_ivr_grid(model, integration_points: np.ndarray) -> dict:
         "theta": theta,
         "nt": nt,
         "Cn": Cn,
-        "nugget": nugget,
+        "r_diag": r_diag,
         "X_offset": X_offset,
         "X_scale": X_scale,
         "x_train_norm": x_train_norm,
@@ -263,7 +262,7 @@ def _eval_ivr_from_grid(grid_cache: dict, points: np.ndarray) -> np.ndarray:
     ).reshape(num_points, nt)
     V = solve_triangular(grid_cache["Cn"], r_nu.T, lower=True)
 
-    c2 = (1.0 + grid_cache["nugget"]) - np.sum(V**2, axis=0)
+    c2 = grid_cache["r_diag"] - np.sum(V**2, axis=0)
     r_ce = smt_model.corr(
         smt_model._componentwise_distance(differences(points_norm, eval_norm))
     ).reshape(num_points, n_eval)
