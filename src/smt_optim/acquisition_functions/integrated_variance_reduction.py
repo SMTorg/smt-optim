@@ -47,10 +47,20 @@ def _extract_smt_params(model):
 
     X_train = smt_model.training_points[None][0][0]
 
-    # diagonal of the correlation matrix used by the model: 1 + nugget + noise variance
-    # (estimated with eval_noise or set with noise0), relative to sigma2. It is the same for
-    # every training point, as the noise is homoscedastic.
-    r_diag = Cn[0, 0] ** 2
+    try:
+        nugget = smt_model.options["nugget"]
+    except KeyError:
+        nugget = 1e-10
+
+    # diagonal of the correlation matrix used by the model. Without noise, it is 1 + nugget,
+    # as before noise support. With noise (estimated with eval_noise or set with noise0), it is
+    # 1 + nugget + noise, with the noise variance relative to sigma2: it is read from the Cholesky
+    # factor, as the noise is the same for every training point (homoscedastic).
+    noise0 = np.hstack([np.ravel(n) for n in smt_model.options["noise0"]])
+    if smt_model.options["eval_noise"] or np.max(noise0) > 0.0:
+        r_diag = Cn[0, 0] ** 2
+    else:
+        r_diag = 1.0 + nugget
 
     return (
         smt_model,
