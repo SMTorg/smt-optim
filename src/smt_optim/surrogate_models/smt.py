@@ -175,6 +175,10 @@ class SmtAutoModel(Surrogate):
         Args:
             xt (list[np.ndarray]): training data variables
             yt (list[np.ndarray]): training data values
+            **kwargs: options of the SMT model. `n_start` (default 3) is the number of starts of
+                the hyperparameter optimization. `eval_noise`, `noise0` and `noise_bounds` set
+                the observation noise, as in the SMT KRG and MFK options: by default the noise
+                is not estimated (`eval_noise=False`) and set to 0 (`noise0=[0.0]`).
         """
 
         xt[-1].shape[1]
@@ -190,6 +194,10 @@ class SmtAutoModel(Surrogate):
                 "categorical_kernel": self.mix_kernel,
                 "hyper_opt": "Cobyla",
                 "seed": self.train_counter,
+                # observation noise (see the SMT KRG and MFK options), off by default
+                "eval_noise": kwargs.pop("eval_noise", None),
+                "noise0": kwargs.pop("noise0", None),
+                "noise_bounds": kwargs.pop("noise_bounds", None),
             }
         )
 

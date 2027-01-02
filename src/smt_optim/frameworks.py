@@ -26,6 +26,7 @@ def minimize(
     driver_kwargs: dict = {},
     strategy_kwargs: dict = {},
     verbose: bool = True,
+    surrogate_kwargs: dict | None = None,
 ) -> State:
     """
     Minimize the objective function with respect to the problem properties.
@@ -61,6 +62,11 @@ def minimize(
         Additional keyword arguments passed to the acquisition strategy.
     verbose: bool
         If True, prints progress information during optimization.
+    surrogate_kwargs: dict or None, optional
+        Additional keyword arguments passed to the surrogate models of the objective and the
+        constraints, e.g. ``{"eval_noise": True}`` to estimate the observation noise with
+        `SmtAutoModel` (methods "ego", "sego" and "mfsego"). See the `train` method of the
+        surrogate model for the options it accepts.
 
     Returns
     -------
@@ -107,6 +113,7 @@ def minimize(
         objective,
         type="minimize",
         surrogate=surrogate,
+        surrogate_kwargs=None if surrogate_kwargs is None else dict(surrogate_kwargs),
     )
 
     # ------- setup constraint configurations -------
@@ -125,6 +132,9 @@ def minimize(
                     c_dict["upper"] if c_dict.get("upper", None) is not None else None
                 ),
                 surrogate=surrogate,
+                surrogate_kwargs=None
+                if surrogate_kwargs is None
+                else dict(surrogate_kwargs),
             )
         )
 

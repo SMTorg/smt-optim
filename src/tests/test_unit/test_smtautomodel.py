@@ -56,6 +56,32 @@ class TestSmtAutoModel(unittest.TestCase):
             np.diag(cov).reshape(-1, 1), model.predict_variances(x)
         )
 
+    def test_noise(self):
+        xt = stats.qmc.LatinHypercube(d=2, seed=42).random(20)
+        rng = np.random.default_rng(0)
+        yt = (rosenbrock(xt) + rng.normal(scale=10.0, size=20)).reshape(-1, 1)
+
+        # default: no noise
+        model = SmtAutoModel()
+        model.train([xt], [yt])
+        self.assertFalse(model.model.options["eval_noise"])
+        np.testing.assert_array_equal(model.model.optimal_noise, 0.0)
+
+        # noise estimated with the hyperparameters
+        model.train([xt], [yt], eval_noise=True, noise_bounds=[1e-6, 1.0])
+        self.assertTrue(model.model.options["eval_noise"])
+        self.assertGreater(model.model.optimal_noise, 1e-6)
+
+        # noise set by the user
+        model.train([xt], [yt], noise0=[0.1])
+        np.testing.assert_array_equal(model.model.optimal_noise, 0.1)
+
+        # multi-fidelity: the options reach MFK
+        xt_lf = stats.qmc.LatinHypercube(d=2, seed=0).random(30)
+        yt_lf = (0.5 * rosenbrock(xt_lf)).reshape(-1, 1)
+        model.train([xt_lf, xt], [yt_lf, yt], eval_noise=True)
+        self.assertTrue(model.model.options["eval_noise"])
+
 
 if __name__ == "__main__":
     unittest.main()

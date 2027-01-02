@@ -22,6 +22,31 @@ class TestMinimizeAPI(unittest.TestCase):
             },
         )
 
+    def test_surrogate_kwargs(self):
+
+        problem = get_problem("Sasena1")
+        constraint = [{"fun": [problem.constraints[0][-1]], "upper": 0.8}]
+        surrogate_kwargs = {"eval_noise": True}
+
+        state = minimize(
+            [problem.objective[0]],
+            design_space=problem.bounds,
+            method="sego",
+            constraints=constraint,
+            max_iter=MAX_ITER,
+            verbose=False,
+            strategy_kwargs={
+                "n_start": N_START,
+            },
+            surrogate_kwargs=surrogate_kwargs,
+        )
+
+        # the options reach the models of the objective and the constraints
+        for model in state.obj_models + state.cstr_models:
+            self.assertTrue(model.model.options["eval_noise"])
+        # the dictionary of the user is not modified
+        self.assertEqual(surrogate_kwargs, {"eval_noise": True})
+
     def test_sego(self):
 
         problem = get_problem("Sasena1")
